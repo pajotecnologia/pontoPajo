@@ -60,6 +60,7 @@
         <a href="#recursos" class="nav-item">Funcionalidades</a>
         <a href="#portaria671" class="nav-item">Portaria 671</a>
         <a href="#contato" class="nav-item">Contato</a>
+        <a href="#calculadora" class="nav-item">Calculadora</a>
       </nav>
 
       <!-- HEADER ACTIONS (Theme Toggle no canto direito) -->
@@ -414,6 +415,72 @@
       </div>
     </section>
 
+    <!-- SECTION: CALCULADORA DE SIMULAÇÃO -->
+    <section class="section" id="calculadora">
+      <div class="container">
+        <div class="section-heading">
+          <span class="section-tag highlight-tag"><i data-lucide="calculator"></i> Simulação Comercial</span>
+          <h2>Simule o <span class="gradient-text">Custo da Solução</span></h2>
+          <p class="section-subtitle">
+            Informe a quantidade de funcionários e a modalidade desejada para estimar a mensalidade e a adesão única.
+          </p>
+        </div>
+
+        <div class="card form-card">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="calcEmployees">Quantidade de Funcionários:</label>
+              <input type="number" id="calcEmployees" min="1" value="10" placeholder="Ex: 15">
+            </div>
+            <div class="form-group">
+              <label for="calcMode">Modalidade:</label>
+              <select id="calcMode">
+                <option value="mobile">Mobile (App, sem aparelho)</option>
+                <option value="multifacial">Multi-Facial (Comodato)</option>
+                <option value="patrimonio">Patrimônio (Aparelho próprio)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="calcDevices">Aparelhos faciais extras:</label>
+              <input type="number" id="calcDevices" min="0" value="0" placeholder="0">
+            </div>
+            <div class="form-group">
+              <label for="calcMonths">Meses de uso:</label>
+              <input type="number" id="calcMonths" min="1" value="12" placeholder="12">
+            </div>
+          </div>
+
+          <div id="calcResult" class="form-status-box success" style="display:flex; flex-direction:column; gap:.5rem;">
+            <strong>Resultado da Simulação</strong>
+            <div id="calcResultBody"></div>
+          </div>
+
+          <div class="form-row" style="margin-top:1rem;">
+            <div class="form-group">
+              <label for="calcAdhesion">Adesão única (R$):</label>
+              <input type="number" id="calcAdhesion" min="0" step="0.01" value="199.00">
+            </div>
+            <div class="form-group">
+              <label for="calcDeviceComodato">Comodato extra (R$/mês):</label>
+              <input type="number" id="calcDeviceComodato" min="0" step="0.01" value="120.00">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="calcDevicePurchase">Preço aparelho compra (R$):</label>
+              <input type="number" id="calcDevicePurchase" min="0" step="0.01" value="1450.00">
+            </div>
+          </div>
+          <button type="button" id="calcRunBtn" class="btn btn-primary btn-full btn-lg">
+            <i data-lucide="calculator"></i> <span>Calcular</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION: CONTATO PAJO -->
     <section class="section" id="contato">
       <div class="container">
@@ -428,7 +495,11 @@
               </p>
             </div>
 
-            <form id="leadForm" onsubmit="handleFormSubmit(event)">
+            <form id="leadForm" action="https://formsubmit.co/paulojsilva@live.com" method="POST" onsubmit="handleFormSubmit(event)">
+              <input type="hidden" name="_subject" value="Novo Contato Site PAJO">
+              <input type="hidden" name="_template" value="table">
+              <input type="hidden" name="_captcha" value="false">
+              <input type="hidden" name="_next" value="">
               <div class="form-row">
                 <div class="form-group">
                   <label for="formName">Seu Nome:</label>

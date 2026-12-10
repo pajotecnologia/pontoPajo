@@ -850,3 +850,67 @@ window.handleFormSubmit = async function(e) {
   }
 };
 
+
+/* CALCULADORA DE SIMULACAO COMERCIAL */
+window.calcPricing = function() {
+  const employees = parseInt(document.getElementById("calcEmployees").value, 10) || 1;
+  const mode = document.getElementById("calcMode").value;
+  const devices = parseInt(document.getElementById("calcDevices").value, 10) || 0;
+  const months = parseInt(document.getElementById("calcMonths").value, 10) || 12;
+
+  const tiers = [
+    { max: 10, mobile: 99.90, multi: 219.90, pat: 79.90 },
+    { max: 20, mobile: 124.90, multi: 244.90, pat: 104.90 },
+    { max: 30, mobile: 149.90, multi: 269.90, pat: 129.90 },
+    { max: 50, mobile: 199.90, multi: 319.90, pat: 179.90 },
+    { max: 80, mobile: 259.90, multi: 379.90, pat: 239.90 },
+    { max: 100, mobile: 309.90, multi: 429.90, pat: 289.90 },
+  ];
+  let tier = tiers.find(t => employees <= t.max);
+  if (!tier) tier = tiers[tiers.length - 1];
+
+  const getNum = function(id, def) {
+    const el = document.getElementById(id);
+    const v = el ? parseFloat(el.value) : NaN;
+    return isNaN(v) ? def : v;
+  };
+  const deviceComodato = getNum("calcDeviceComodato", 120.00);
+  const devicePurchasePrice = getNum("calcDevicePurchase", 1450.00);
+  const adesao = getNum("calcAdhesion", 199.00);
+  let monthly = 0;
+  let devicePurchase = 0;
+
+  if (mode === "mobile") {
+    monthly = tier.mobile;
+  } else if (mode === "multifacial") {
+    monthly = tier.multi + (devices * deviceComodato);
+  } else if (mode === "patrimonio") {
+    monthly = tier.pat;
+    devicePurchase = (devices + 1) * devicePurchasePrice; // 1º incluso mais extras informados
+  }
+
+  // Recalcular ao mudar valores personalizados
+  const calcInputs = ["calcEmployees", "calcMonths", "calcAdhesion", "calcDeviceComodato", "calcDevicePurchase"];
+  calcInputs.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", window.calcPricing);
+  });
+  
+  const totalMonths = monthly * months;
+  const total = totalMonths + adesao + devicePurchase;
+
+  const body = document.getElementById("calcResultBody");
+  if (body) {
+    body.innerHTML = "<div><strong>Faixa:</strong> ate " + tier.max + " funcionarios</div>" +
+      "<div><strong>Mensalidade:</strong> R$ " + monthly.toFixed(2).replace(".", ",") + "/mes</div>" +
+      "<div><strong>Adesao unica:</strong> R$ " + adesao.toFixed(2).replace(".", ",") + "</div>" +
+      (mode === "patrimonio" ? "<div><strong>Aparelhos (compra):</strong> R$ " + devicePurchase.toFixed(2).replace(".", ",") + "</div>" : "") +
+      "<div><strong>Total em " + months + " meses:</strong> R$ " + total.toFixed(2).replace(".", ",") + "</div>";
+  }
+};
+
+document.addEventListener("DOMContentLoaded", function() {
+  const btn = document.getElementById("calcRunBtn");
+  if (btn) btn.addEventListener("click", window.calcPricing);
+  if (document.getElementById("calcEmployees")) window.calcPricing();
+});
