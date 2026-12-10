@@ -59,8 +59,8 @@
         <a href="#solucao" class="nav-item">EZPoint Web</a>
         <a href="#recursos" class="nav-item">Funcionalidades</a>
         <a href="#portaria671" class="nav-item">Portaria 671</a>
+        <a href="#calculadora" class="nav-item">Planos &amp; Calculadora</a>
         <a href="#contato" class="nav-item">Contato</a>
-        <a href="#calculadora" class="nav-item">Calculadora</a>
       </nav>
 
       <!-- HEADER ACTIONS (Theme Toggle no canto direito) -->
@@ -415,68 +415,244 @@
       </div>
     </section>
 
-    <!-- SECTION: CALCULADORA DE SIMULAÇÃO -->
-    <section class="section" id="calculadora">
+    <!-- SECTION: PLANOS E CALCULADORA DE SIMULAÇÃO -->
+    <section class="section calc-section" id="calculadora">
       <div class="container">
         <div class="section-heading">
-          <span class="section-tag highlight-tag"><i data-lucide="calculator"></i> Simulação Comercial</span>
-          <h2>Simule o <span class="gradient-text">Custo da Solução</span></h2>
+          <span class="section-tag highlight-tag"><i data-lucide="calculator"></i> Proposta Comercial &amp; Simulador</span>
+          <h2>Simule o <span class="gradient-text">Plano Ideal</span> para sua Empresa</h2>
           <p class="section-subtitle">
-            Informe a quantidade de funcionários e a modalidade desejada para estimar a mensalidade e a adesão única.
+            Escolha a modalidade, informe a quantidade de funcionários e de terminais faciais para calcular mensalidade, adesão única (<strong>R$ 199,00</strong>) e condições contratuais conforme a proposta comercial da <strong>PAJO Tecnologia</strong>.
           </p>
         </div>
 
-        <div class="card form-card">
-          <div class="form-row">
-            <div class="form-group">
-              <label for="calcEmployees">Quantidade de Funcionários:</label>
-              <input type="number" id="calcEmployees" min="1" value="10" placeholder="Ex: 15">
+        <!-- 3 MODALIDADES (Seleção interativa sincronizada com o simulador) -->
+        <div class="plan-cards-grid" id="planCardsGrid" role="radiogroup" aria-label="Modalidades de Plano">
+          <button type="button" class="card plan-select-card" data-mode="mobile" role="radio" aria-checked="false">
+            <div class="plan-card-top">
+              <div class="plan-icon feat-blue"><i data-lucide="smartphone"></i></div>
+              <span class="plan-pill">Sem fidelidade</span>
             </div>
-            <div class="form-group">
-              <label for="calcMode">Modalidade:</label>
-              <select id="calcMode">
-                <option value="mobile">Mobile (App, sem aparelho)</option>
-                <option value="multifacial">Multi-Facial (Comodato)</option>
-                <option value="patrimonio">Patrimônio (Aparelho próprio)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="calcDevices">Aparelhos faciais extras:</label>
-              <input type="number" id="calcDevices" min="0" value="0" placeholder="0">
-            </div>
-            <div class="form-group">
-              <label for="calcMonths">Meses de uso:</label>
-              <input type="number" id="calcMonths" min="1" value="12" placeholder="12">
-            </div>
-          </div>
-
-          <div id="calcResult" class="form-status-box success" style="display:flex; flex-direction:column; gap:.5rem;">
-            <strong>Resultado da Simulação</strong>
-            <div id="calcResultBody"></div>
-          </div>
-
-          <div class="form-row" style="margin-top:1rem;">
-            <div class="form-group">
-              <label for="calcAdhesion">Adesão única (R$):</label>
-              <input type="number" id="calcAdhesion" min="0" step="0.01" value="199.00">
-            </div>
-            <div class="form-group">
-              <label for="calcDeviceComodato">Comodato extra (R$/mês):</label>
-              <input type="number" id="calcDeviceComodato" min="0" step="0.01" value="120.00">
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="calcDevicePurchase">Preço aparelho compra (R$):</label>
-              <input type="number" id="calcDevicePurchase" min="0" step="0.01" value="1450.00">
-            </div>
-          </div>
-          <button type="button" id="calcRunBtn" class="btn btn-primary btn-full btn-lg">
-            <i data-lucide="calculator"></i> <span>Calcular</span>
+            <h3>Plano Mobile</h3>
+            <p class="plan-subtitle">App Celular / Tablet (Selfie + GPS)</p>
+            <div class="plan-live-price" id="cardPriceMobile">R$ 99,90<span>/mês</span></div>
+            <ul class="plan-mini-list">
+              <li><i data-lucide="check"></i> Não utiliza aparelho físico</li>
+              <li><i data-lucide="check"></i> Reconhecimento facial + GPS</li>
+              <li><i data-lucide="check"></i> Suporte remoto e WhatsApp</li>
+            </ul>
           </button>
+
+          <button type="button" class="card plan-select-card active" data-mode="multifacial" role="radio" aria-checked="true">
+            <div class="plan-card-top">
+              <div class="plan-icon feat-green"><i data-lucide="scan"></i></div>
+              <span class="plan-pill highlight">1º aparelho incluído</span>
+            </div>
+            <h3>Plano Multi-Facial</h3>
+            <p class="plan-subtitle">Comodato • Terminais Faciais de alta velocidade</p>
+            <div class="plan-live-price" id="cardPriceMulti">R$ 219,90<span>/mês</span></div>
+            <ul class="plan-mini-list">
+              <li><i data-lucide="check"></i> 1º terminal facial incluso na mensalidade</li>
+              <li><i data-lucide="check"></i> Garantia total + Troca expressa</li>
+              <li><i data-lucide="check"></i> Fidelidade contratual de 24 meses</li>
+            </ul>
+          </button>
+
+          <button type="button" class="card plan-select-card" data-mode="patrimonio" role="radio" aria-checked="false">
+            <div class="plan-card-top">
+              <div class="plan-icon feat-purple"><i data-lucide="cpu"></i></div>
+              <span class="plan-pill">Só software</span>
+            </div>
+            <h3>Plano Patrimônio</h3>
+            <p class="plan-subtitle">Aparelho próprio • Menor mensalidade</p>
+            <div class="plan-live-price" id="cardPricePat">R$ 79,90<span>/mês</span></div>
+            <ul class="plan-mini-list">
+              <li><i data-lucide="check"></i> Aparelho adquirido à parte (R$ 1.450,00/un.)</li>
+              <li><i data-lucide="check"></i> Sem fidelidade no software</li>
+              <li><i data-lucide="check"></i> Garantia de 12 meses de fábrica no terminal</li>
+            </ul>
+          </button>
+        </div>
+
+        <!-- SIMULADOR INTERATIVO -->
+        <div class="card calc-shell">
+          <div class="calc-grid">
+            <!-- Coluna de Parâmetros -->
+            <div class="calc-controls">
+              <div class="calc-control-block">
+                <div class="calc-label-row">
+                  <label for="calcEmployees"><i data-lucide="users"></i> Quantidade de Funcionários</label>
+                  <span class="calc-tier-badge" id="calcTierBadge">Até 10 funcionários</span>
+                </div>
+                <div class="calc-stepper">
+                  <button type="button" class="stepper-btn" id="empMinusBtn" aria-label="Diminuir funcionários">-</button>
+                  <input type="number" id="calcEmployees" min="1" max="9999" value="10" placeholder="Ex: 15">
+                  <button type="button" class="stepper-btn" id="empPlusBtn" aria-label="Aumentar funcionários">+</button>
+                </div>
+                <div class="calc-quick-pills" id="tierQuickPills" aria-label="Atalhos de faixa de funcionários">
+                  <button type="button" class="q-pill active" data-emp="10">Até 10</button>
+                  <button type="button" class="q-pill" data-emp="20">11–20</button>
+                  <button type="button" class="q-pill" data-emp="30">21–30</button>
+                  <button type="button" class="q-pill" data-emp="50">31–50</button>
+                  <button type="button" class="q-pill" data-emp="80">51–80</button>
+                  <button type="button" class="q-pill" data-emp="100">81–100</button>
+                  <button type="button" class="q-pill" data-emp="120">+100</button>
+                </div>
+              </div>
+
+              <div class="calc-control-block">
+                <div class="calc-label-row">
+                  <label for="calcMode"><i data-lucide="layers"></i> Modalidade do Plano</label>
+                </div>
+                <select id="calcMode" class="calc-select">
+                  <option value="mobile">Mobile (App Celular/Tablet, sem aparelho)</option>
+                  <option value="multifacial" selected>Multi-Facial (Comodato, 1º aparelho incluído)</option>
+                  <option value="patrimonio">Patrimônio (Aparelho próprio, só software)</option>
+                </select>
+              </div>
+
+              <div class="calc-control-block" id="calcDevicesGroup">
+                <div class="calc-label-row">
+                  <label for="calcDevices" id="calcDevicesLabel"><i data-lucide="scan"></i> Total de Aparelhos Faciais</label>
+                  <span class="calc-helper-tag" id="calcDevicesTag">1º incluído</span>
+                </div>
+                <div class="calc-stepper" id="calcDevicesStepper">
+                  <button type="button" class="stepper-btn" id="devMinusBtn" aria-label="Diminuir aparelhos">-</button>
+                  <input type="number" id="calcDevices" min="0" max="50" value="1" placeholder="1">
+                  <button type="button" class="stepper-btn" id="devPlusBtn" aria-label="Aumentar aparelhos">+</button>
+                </div>
+                <p class="calc-field-note" id="calcDevicesNote">
+                  O 1º terminal facial já está incluído na mensalidade. Cada aparelho extra em comodato soma R$ 120,00/mês.
+                </p>
+              </div>
+
+              <div class="calc-control-block">
+                <div class="calc-label-row">
+                  <label for="calcMonths"><i data-lucide="calendar"></i> Período da Simulação (meses)</label>
+                  <span class="calc-helper-tag" id="calcFidelityBadge">Fidelidade: 24 meses</span>
+                </div>
+                <div class="calc-months-row">
+                  <div class="calc-quick-pills" id="monthQuickPills">
+                    <button type="button" class="q-pill" data-months="12">12 meses</button>
+                    <button type="button" class="q-pill active" data-months="24">24 meses</button>
+                    <button type="button" class="q-pill" data-months="36">36 meses</button>
+                  </div>
+                  <input type="number" id="calcMonths" min="1" max="120" value="24" class="calc-months-input" aria-label="Meses de simulação">
+                </div>
+              </div>
+            </div>
+
+            <!-- Coluna de Resultado -->
+            <div class="calc-summary-panel" id="calcResultPanel">
+              <div id="calcResultBody">
+                <!-- Populated by JS -->
+              </div>
+
+              <div class="calc-cta-stack">
+                <a id="calcWhatsappBtn" href="https://wa.me/5587996540551" target="_blank" rel="noopener" class="btn btn-primary btn-full btn-lg">
+                  <i data-lucide="message-circle"></i> <span>Solicitar Proposta no WhatsApp</span>
+                </a>
+                <button type="button" id="calcFillContactBtn" class="btn btn-outline btn-full">
+                  <i data-lucide="send"></i> <span>Enviar Simulação por E-mail</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabela Completa da Proposta & Inclusos (Expansível) -->
+          <div class="calc-proposal-footer">
+            <button type="button" class="calc-accordion-btn" id="toggleProposalTableBtn" aria-expanded="false" aria-controls="proposalDetailsBox">
+              <span><i data-lucide="info"></i> Ver tabela completa de faixas (1 a 100+ funcionários) e o que está incluído</span>
+              <i data-lucide="chevron-down" class="accordion-arrow"></i>
+            </button>
+
+            <div class="proposal-details-box" id="proposalDetailsBox" hidden>
+              <div class="proposal-table-wrap">
+                <table class="proposal-table">
+                  <thead>
+                    <tr>
+                      <th>Faixa de Funcionários</th>
+                      <th>Mobile<br><small>App, sem aparelho</small></th>
+                      <th>Multi-Facial<br><small>Comodato, 1º incluído</small></th>
+                      <th>Patrimônio<br><small>Aparelho próprio, só software</small></th>
+                      <th>Aparelho Extra<br><small>Comodato</small></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr data-tier-emp="10">
+                      <td><strong>Até 10 funcionários</strong></td>
+                      <td>R$ 99,90/mês</td>
+                      <td>R$ 219,90/mês</td>
+                      <td>R$ 79,90/mês</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                    <tr data-tier-emp="20">
+                      <td><strong>11 a 20 funcionários</strong></td>
+                      <td>R$ 124,90/mês</td>
+                      <td>R$ 244,90/mês</td>
+                      <td>R$ 104,90/mês</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                    <tr data-tier-emp="30">
+                      <td><strong>21 a 30 funcionários</strong></td>
+                      <td>R$ 149,90/mês</td>
+                      <td>R$ 269,90/mês</td>
+                      <td>R$ 129,90/mês</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                    <tr data-tier-emp="50">
+                      <td><strong>De 31 a 50 funcionários</strong></td>
+                      <td>R$ 199,90/mês</td>
+                      <td>R$ 319,90/mês</td>
+                      <td>R$ 179,90/mês</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                    <tr data-tier-emp="80">
+                      <td><strong>De 51 a 80 funcionários</strong></td>
+                      <td>R$ 259,90/mês</td>
+                      <td>R$ 379,90/mês</td>
+                      <td>R$ 239,90/mês</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                    <tr data-tier-emp="100">
+                      <td><strong>De 81 a 100 funcionários</strong></td>
+                      <td>R$ 309,90/mês</td>
+                      <td>R$ 429,90/mês</td>
+                      <td>R$ 289,90/mês</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                    <tr data-tier-emp="120">
+                      <td><strong>Acima de 100 funcionários</strong></td>
+                      <td>Sob consulta</td>
+                      <td>Sob consulta</td>
+                      <td>Sob consulta</td>
+                      <td>+ R$ 120,00/mês</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="proposal-included-grid">
+                <div class="proposal-info-card">
+                  <h4><i data-lucide="check-circle-2"></i> Incluído em todos os planos</h4>
+                  <ul>
+                    <li>Cadastro da empresa e funcionários com escalas (5x2, 6x1, 12x36), horas extras (50% e 100%), adicional noturno e banco de horas.</li>
+                    <li>Espelho de ponto, assinatura eletrônica, arquivos fiscais AFD/AEJ (Portaria 671) e exportação para folha.</li>
+                    <li>Atualizações, backup em nuvem, treinamento inicial do RH/gestor e suporte remoto/WhatsApp em horário comercial.</li>
+                  </ul>
+                </div>
+                <div class="proposal-info-card">
+                  <h4><i data-lucide="shield-check"></i> Condições comerciais resumidas</h4>
+                  <ul>
+                    <li><strong>Adesão única de R$ 199,00</strong> na contratação (parametrização inicial e capacitação do responsável).</li>
+                    <li><strong>Plano Patrimônio:</strong> aparelho facial adquirido à vista por <strong>R$ 1.450,00/un.</strong> (garantia de fábrica de 12 meses).</li>
+                    <li><strong>Requisitos no local (facial):</strong> ponto de energia e acesso à internet (preferencialmente cabeado ou Wi-Fi).</li>
+                    <li>Atendimento local em <strong>Garanhuns e Região</strong> (deslocamento fora da região, infraestrutura elétrica/rede e contabilidade à parte).</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -518,7 +694,7 @@
                 </div>
                 <div class="form-group">
                   <label for="formPhone">WhatsApp / Telefone:</label>
-                  <input type="tel" id="formPhone" required placeholder="(11) 99999-9999">
+                  <input type="tel" id="formPhone" required placeholder="(87) 99654-0551">
                 </div>
               </div>
 
@@ -571,13 +747,17 @@
             <li><a href="#recursos">Funcionalidades</a></li>
             <li><a href="#treinamento">Central de Treinamentos</a></li>
             <li><a href="#portaria671">Portaria 671 MTE</a></li>
+            <li><a href="#calculadora">Planos &amp; Calculadora</a></li>
             <li><a href="#contato">Contato</a></li>
           </ul>
         </div>
 
         <div class="f-col">
-          <h4>Acessos Oficiais</h4>
+          <h4>Acessos &amp; Contato</h4>
           <ul>
+            <li><a href="https://wa.me/5587996540551" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> WhatsApp (87) 9.9654-0551</a></li>
+            <li><a href="mailto:paulojsilva@live.com"><i data-lucide="mail"></i> paulojsilva@live.com</a></li>
+            <li><span><i data-lucide="map-pin"></i> Rua Ivailton Areias, 235 &bull; Garanhuns/PE</span></li>
             <li><a href="https://ezpointweb.com.br" target="_blank" rel="noopener">Portal EZPoint Web <i data-lucide="external-link"></i></a></li>
             <li><a href="https://rwtech.com.br" target="_blank" rel="noopener">Fabricante RWTECH <i data-lucide="external-link"></i></a></li>
             <li><a href="https://www.youtube.com/@rwtech_oficial/videos" target="_blank" rel="noopener">Canal RWTECH YouTube <i data-lucide="youtube"></i></a></li>
@@ -587,7 +767,7 @@
       </div>
 
       <div class="footer-bottom">
-        <p>&copy; <span id="yearVal">2026</span> PAJO Tecnologia. Todos os direitos reservados. EZPoint Web e RWTECH são marcas registradas de seus respectivos detentores.</p>
+        <p>&copy; <span id="yearVal">2026</span> PAJO Tecnologia (CNPJ 29.180.323/0001-96). Todos os direitos reservados. EZPoint Web e RWTECH são marcas registradas de seus respectivos detentores.</p>
       </div>
     </div>
   </footer>
@@ -623,7 +803,7 @@
   </div>
 
   <!-- FLOATING WHATSAPP BUTTON -->
-  <a href="https://wa.me/5511999999999?text=Ol%C3%A1%2C%20gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20o%20EZPoint%20Web%20da%20RWTECH%20com%20a%20PAJO%20Tecnologia." target="_blank" rel="noopener" class="float-whatsapp" title="Falar no WhatsApp" aria-label="Atendimento WhatsApp">
+  <a href="https://wa.me/5587996540551?text=Ol%C3%A1%2C%20gostaria%20de%20informa%C3%A7%C3%B5es%20sobre%20o%20EZPoint%20Web%20da%20RWTECH%20com%20a%20PAJO%20Tecnologia." target="_blank" rel="noopener" class="float-whatsapp" title="Falar no WhatsApp (87) 9.9654-0551" aria-label="Atendimento WhatsApp">
     <div class="float-pulse"></div>
     <i data-lucide="message-circle"></i>
   </a>

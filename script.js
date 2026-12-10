@@ -851,66 +851,461 @@ window.handleFormSubmit = async function(e) {
 };
 
 
-/* CALCULADORA DE SIMULACAO COMERCIAL */
-window.calcPricing = function() {
-  const employees = parseInt(document.getElementById("calcEmployees").value, 10) || 1;
-  const mode = document.getElementById("calcMode").value;
-  const devices = parseInt(document.getElementById("calcDevices").value, 10) || 0;
-  const months = parseInt(document.getElementById("calcMonths").value, 10) || 12;
+/* CALCULADORA DE SIMULAÇÃO COMERCIAL (PROPOSTA PAJO TECNOLOGIA) */
+const PRICING_CONFIG = {
+  adhesionFee: 199.00,
+  extraComodatoMonthly: 120.00,
+  devicePurchasePrice: 1450.00,
+  whatsappNumber: "5587996540551"
+};
 
-  const tiers = [
-    { max: 10, mobile: 99.90, multi: 219.90, pat: 79.90 },
-    { max: 20, mobile: 124.90, multi: 244.90, pat: 104.90 },
-    { max: 30, mobile: 149.90, multi: 269.90, pat: 129.90 },
-    { max: 50, mobile: 199.90, multi: 319.90, pat: 179.90 },
-    { max: 80, mobile: 259.90, multi: 379.90, pat: 239.90 },
-    { max: 100, mobile: 309.90, multi: 429.90, pat: 289.90 },
-  ];
-  let tier = tiers.find(t => employees <= t.max);
-  if (!tier) tier = tiers[tiers.length - 1];
+const PRICING_TIERS = [
+  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 99.90, multifacial: 219.90, patrimonio: 79.90 },
+  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 124.90, multifacial: 244.90, patrimonio: 104.90 },
+  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 149.90, multifacial: 269.90, patrimonio: 129.90 },
+  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 199.90, multifacial: 319.90, patrimonio: 179.90 },
+  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 259.90, multifacial: 379.90, patrimonio: 239.90 },
+  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 309.90, multifacial: 429.90, patrimonio: 289.90 }
+];
 
-  const getNum = function(id, def) {
-    const el = document.getElementById(id);
-    const v = el ? parseFloat(el.value) : NaN;
-    return isNaN(v) ? def : v;
-  };
-  const deviceComodato = getNum("calcDeviceComodato", 120.00);
-  const devicePurchasePrice = getNum("calcDevicePurchase", 1450.00);
-  const adesao = getNum("calcAdhesion", 199.00);
-  let monthly = 0;
-  let devicePurchase = 0;
-
-  if (mode === "mobile") {
-    monthly = tier.mobile;
-  } else if (mode === "multifacial") {
-    monthly = tier.multi + (devices * deviceComodato);
-  } else if (mode === "patrimonio") {
-    monthly = tier.pat;
-    devicePurchase = (devices + 1) * devicePurchasePrice; // 1º incluso mais extras informados
-  }
-
-  // Recalcular ao mudar valores personalizados
-  const calcInputs = ["calcEmployees", "calcMonths", "calcAdhesion", "calcDeviceComodato", "calcDevicePurchase"];
-  calcInputs.forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener("input", window.calcPricing);
-  });
-  
-  const totalMonths = monthly * months;
-  const total = totalMonths + adesao + devicePurchase;
-
-  const body = document.getElementById("calcResultBody");
-  if (body) {
-    body.innerHTML = "<div><strong>Faixa:</strong> ate " + tier.max + " funcionarios</div>" +
-      "<div><strong>Mensalidade:</strong> R$ " + monthly.toFixed(2).replace(".", ",") + "/mes</div>" +
-      "<div><strong>Adesao unica:</strong> R$ " + adesao.toFixed(2).replace(".", ",") + "</div>" +
-      (mode === "patrimonio" ? "<div><strong>Aparelhos (compra):</strong> R$ " + devicePurchase.toFixed(2).replace(".", ",") + "</div>" : "") +
-      "<div><strong>Total em " + months + " meses:</strong> R$ " + total.toFixed(2).replace(".", ",") + "</div>";
+const PLAN_MODES = {
+  mobile: {
+    name: "Plano Mobile",
+    shortDesc: "App Celular / Tablet (Selfie + GPS)",
+    technology: "App Celular / Tablet (Selfie + GPS)",
+    fidelity: "Sem fidelidade",
+    fidelityShort: "Sem fidelidade",
+    warranty: "Suporte remoto e WhatsApp",
+    contactInterest: "Software EZPoint Web + App Mobile"
+  },
+  multifacial: {
+    name: "Plano Multi-Facial",
+    shortDesc: "Comodato • 1º aparelho incluído",
+    technology: "Terminais Faciais (Comodato)",
+    fidelity: "24 meses",
+    fidelityShort: "Fidelidade: 24 meses",
+    warranty: "Garantia total + Troca expressa",
+    contactInterest: "Relógio de Ponto Físico RWTECH + Software"
+  },
+  patrimonio: {
+    name: "Plano Patrimônio",
+    shortDesc: "Aparelho próprio • só software",
+    technology: "Terminais Faciais (Aparelho próprio)",
+    fidelity: "Sem fidelidade no software",
+    fidelityShort: "Sem fidelidade no software",
+    warranty: "Garantia de 12 meses de fábrica no terminal",
+    contactInterest: "Relógio de Ponto Físico RWTECH + Software"
   }
 };
 
-document.addEventListener("DOMContentLoaded", function() {
-  const btn = document.getElementById("calcRunBtn");
-  if (btn) btn.addEventListener("click", window.calcPricing);
-  if (document.getElementById("calcEmployees")) window.calcPricing();
-});
+function formatBRL(value) {
+  return value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function getTierForEmployees(employees) {
+  if (employees > 100) {
+    return {
+      max: Infinity,
+      quickEmp: 120,
+      label: "Acima de 100 funcionários",
+      isCustomQuote: true
+    };
+  }
+  return PRICING_TIERS.find(t => employees <= t.max) || PRICING_TIERS[0];
+}
+
+let lastSimulationSummary = "";
+
+window.calcPricing = function() {
+  const empInput = document.getElementById("calcEmployees");
+  const modeSelect = document.getElementById("calcMode");
+  const devInput = document.getElementById("calcDevices");
+  const monthsInput = document.getElementById("calcMonths");
+  if (!empInput || !modeSelect || !devInput || !monthsInput) return;
+
+  const employees = Math.max(1, parseInt(empInput.value, 10) || 1);
+  const mode = PLAN_MODES[modeSelect.value] ? modeSelect.value : "multifacial";
+  const months = Math.max(1, parseInt(monthsInput.value, 10) || 12);
+  const modeInfo = PLAN_MODES[mode];
+  const tier = getTierForEmployees(employees);
+
+  // Ajustar estado e limites do campo de aparelhos conforme a modalidade
+  const devGroup = document.getElementById("calcDevicesGroup");
+  const devLabel = document.getElementById("calcDevicesLabel");
+  const devTag = document.getElementById("calcDevicesTag");
+  const devNote = document.getElementById("calcDevicesNote");
+  const devMinusBtn = document.getElementById("devMinusBtn");
+  const devPlusBtn = document.getElementById("devPlusBtn");
+
+  let devices = parseInt(devInput.value, 10);
+  if (isNaN(devices) || devices < 0) devices = 0;
+
+  if (mode === "mobile") {
+    if (devGroup) devGroup.classList.add("is-disabled");
+    devInput.disabled = true;
+    if (devMinusBtn) devMinusBtn.disabled = true;
+    if (devPlusBtn) devPlusBtn.disabled = true;
+    if (devLabel) devLabel.innerHTML = `<i data-lucide="smartphone"></i> Aparelhos Faciais`;
+    if (devTag) devTag.textContent = "Não utiliza";
+    if (devNote) devNote.textContent = "No Plano Mobile, os colaboradores registram o ponto pelo aplicativo no celular ou tablet (Selfie + GPS), sem aparelho físico.";
+  } else {
+    if (devGroup) devGroup.classList.remove("is-disabled");
+    devInput.disabled = false;
+    if (devPlusBtn) devPlusBtn.disabled = false;
+
+    if (mode === "multifacial") {
+      if (devices < 1) {
+        devices = 1;
+        devInput.value = "1";
+      }
+      devInput.min = "1";
+      if (devMinusBtn) devMinusBtn.disabled = devices <= 1;
+      const extras = Math.max(0, devices - 1);
+      if (devLabel) devLabel.innerHTML = `<i data-lucide="scan"></i> Total de Aparelhos Faciais`;
+      if (devTag) devTag.textContent = extras === 0 ? "1º incluído" : `1º incluído + ${extras} extra${extras > 1 ? "s" : ""}`;
+      if (devNote) devNote.textContent = "O 1º terminal facial já está incluído na mensalidade. Cada aparelho extra em comodato soma R$ 120,00/mês.";
+    } else {
+      devInput.min = "0";
+      if (devMinusBtn) devMinusBtn.disabled = devices <= 0;
+      if (devLabel) devLabel.innerHTML = `<i data-lucide="cpu"></i> Aparelhos Adquiridos (Compra)`;
+      if (devTag) devTag.textContent = devices === 0 ? "Terminal já existente" : `${devices} aparelho${devices > 1 ? "s" : ""} à vista`;
+      if (devNote) devNote.textContent = "No Plano Patrimônio, a mensalidade cobre apenas o software. Cada terminal facial adquirido custa R$ 1.450,00/un. (informe 0 se já possuir).";
+    }
+  }
+
+  // Atualizar cartões de modalidade com preço vivo para a faixa atual
+  const cardMobile = document.getElementById("cardPriceMobile");
+  const cardMulti = document.getElementById("cardPriceMulti");
+  const cardPat = document.getElementById("cardPricePat");
+  if (tier.isCustomQuote) {
+    if (cardMobile) cardMobile.innerHTML = `Sob consulta`;
+    if (cardMulti) cardMulti.innerHTML = `Sob consulta`;
+    if (cardPat) cardPat.innerHTML = `Sob consulta`;
+  } else {
+    if (cardMobile) cardMobile.innerHTML = `${formatBRL(tier.mobile)}<span>/mês</span>`;
+    if (cardMulti) cardMulti.innerHTML = `${formatBRL(tier.multifacial)}<span>/mês</span>`;
+    if (cardPat) cardPat.innerHTML = `${formatBRL(tier.patrimonio)}<span>/mês</span>`;
+  }
+
+  // Sincronizar cartão ativo e pills
+  document.querySelectorAll(".plan-select-card").forEach(card => {
+    const isActive = card.getAttribute("data-mode") === mode;
+    card.classList.toggle("active", isActive);
+    card.setAttribute("aria-checked", isActive ? "true" : "false");
+  });
+
+  document.querySelectorAll("#tierQuickPills .q-pill").forEach(pill => {
+    const val = parseInt(pill.getAttribute("data-emp"), 10);
+    pill.classList.toggle("active", val === tier.quickEmp);
+  });
+
+  document.querySelectorAll("#monthQuickPills .q-pill").forEach(pill => {
+    const val = parseInt(pill.getAttribute("data-months"), 10);
+    pill.classList.toggle("active", val === months);
+  });
+
+  document.querySelectorAll(".proposal-table tbody tr[data-tier-emp]").forEach(row => {
+    const val = parseInt(row.getAttribute("data-tier-emp"), 10);
+    row.classList.toggle("active-tier", val === tier.quickEmp);
+  });
+
+  // Badges de faixa e fidelidade
+  const tierBadge = document.getElementById("calcTierBadge");
+  if (tierBadge) tierBadge.textContent = tier.label;
+
+  const fidelityBadge = document.getElementById("calcFidelityBadge");
+  if (fidelityBadge) {
+    fidelityBadge.textContent = modeInfo.fidelityShort;
+    fidelityBadge.classList.toggle("warn", mode === "multifacial" && months < 24);
+  }
+
+  // Calcular valores e montar resultado
+  const body = document.getElementById("calcResultBody");
+  const adhesion = PRICING_CONFIG.adhesionFee;
+
+  if (tier.isCustomQuote) {
+    const extraDevices = mode === "multifacial" ? Math.max(0, devices - 1) : 0;
+    const devicePurchaseTotal = mode === "patrimonio" ? devices * PRICING_CONFIG.devicePurchasePrice : 0;
+
+    if (body) {
+      body.innerHTML = `
+        <div class="calc-res-header">
+          <div>
+            <span class="calc-res-eyebrow">Simulação Personalizada</span>
+            <h3 class="calc-res-title">${modeInfo.name}</h3>
+          </div>
+          <span class="calc-tier-badge">${employees} funcionários</span>
+        </div>
+
+        <div class="calc-consulta-box">
+          <h4>Acima de 100 funcionários: Plano Sob Consulta</h4>
+          <p>Para empresas com mais de 100 colaboradores, a PAJO Tecnologia prepara uma condição personalizada de software mantendo a transparência dos demais itens da proposta.</p>
+        </div>
+
+        <div class="calc-breakdown-list">
+          <div class="calc-breakdown-item">
+            <span>Mensalidade do sistema</span>
+            <strong>Sob consulta</strong>
+          </div>
+          ${mode === "multifacial" ? `
+          <div class="calc-breakdown-item">
+            <span>Aparelhos faciais (comodato)</span>
+            <strong>${devices} aparelho${devices > 1 ? "s" : ""}${extraDevices > 0 ? ` (+ ${formatBRL(extraDevices * PRICING_CONFIG.extraComodatoMonthly)}/mês extras)` : " (1º incluído na faixa)"}</strong>
+          </div>` : ""}
+          ${mode === "patrimonio" ? `
+          <div class="calc-breakdown-item">
+            <span>Compra de aparelhos (${devices} un.)</span>
+            <strong>${formatBRL(devicePurchaseTotal)}</strong>
+          </div>` : ""}
+          <div class="calc-breakdown-item">
+            <span>Adesão única (implantação e treinamento)</span>
+            <strong>${formatBRL(adhesion)}</strong>
+          </div>
+        </div>
+
+        <div class="calc-conditions-box">
+          <div><i data-lucide="check-circle-2"></i> <span><strong>Tecnologia:</strong> ${modeInfo.technology}</span></div>
+          <div><i data-lucide="shield-check"></i> <span><strong>Fidelidade:</strong> ${modeInfo.fidelity}</span></div>
+          <div><i data-lucide="award"></i> <span><strong>Garantia e suporte:</strong> ${modeInfo.warranty}</span></div>
+        </div>
+      `;
+    }
+
+    lastSimulationSummary = `Olá! Fiz uma simulação no site da PAJO Tecnologia:\n` +
+      `• Modalidade: ${modeInfo.name}\n` +
+      `• Funcionários: ${employees} (Acima de 100 — Sob consulta)\n` +
+      (mode !== "mobile" ? `• Aparelhos faciais: ${devices}\n` : "") +
+      `• Adesão única: ${formatBRL(adhesion)}\n` +
+      `Gostaria de receber uma proposta comercial personalizada.`;
+  } else {
+    const baseMonthly = tier[mode];
+    const extraDevices = mode === "multifacial" ? Math.max(0, devices - 1) : 0;
+    const extraMonthly = extraDevices * PRICING_CONFIG.extraComodatoMonthly;
+    const monthly = baseMonthly + extraMonthly;
+
+    const devicePurchaseTotal = mode === "patrimonio" ? devices * PRICING_CONFIG.devicePurchasePrice : 0;
+    const initialInvestment = adhesion + devicePurchaseTotal;
+    const totalPeriod = (monthly * months) + initialInvestment;
+
+    let monthlySubText = `Faixa: ${tier.label}`;
+    if (mode === "multifacial" && extraDevices > 0) {
+      monthlySubText = `${formatBRL(baseMonthly)} + ${extraDevices} extra${extraDevices > 1 ? "s" : ""} (${formatBRL(extraMonthly)})`;
+    } else if (mode === "multifacial") {
+      monthlySubText = "Inclui 1º terminal facial";
+    } else if (mode === "patrimonio") {
+      monthlySubText = "Somente licença do software";
+    }
+
+    let initialSubText = `Adesão única de ${formatBRL(adhesion)}`;
+    if (mode === "patrimonio" && devices > 0) {
+      initialSubText = `Adesão ${formatBRL(adhesion)} + ${devices} terminal(is)`;
+    }
+
+    if (body) {
+      body.innerHTML = `
+        <div class="calc-res-header">
+          <div>
+            <span class="calc-res-eyebrow">Resumo da Proposta</span>
+            <h3 class="calc-res-title">${modeInfo.name}</h3>
+          </div>
+          <span class="calc-tier-badge">${tier.label}</span>
+        </div>
+
+        <div class="calc-res-kpis">
+          <div class="calc-kpi primary">
+            <span class="calc-kpi-label">Mensalidade</span>
+            <div class="calc-kpi-val">${formatBRL(monthly)}</div>
+            <span class="calc-kpi-sub">${monthlySubText}</span>
+          </div>
+          <div class="calc-kpi">
+            <span class="calc-kpi-label">Investimento inicial (único)</span>
+            <div class="calc-kpi-val">${formatBRL(initialInvestment)}</div>
+            <span class="calc-kpi-sub">${initialSubText}</span>
+          </div>
+        </div>
+
+        <div class="calc-breakdown-list">
+          <div class="calc-breakdown-item">
+            <span>Mensalidade base (${tier.label})</span>
+            <strong>${formatBRL(baseMonthly)}/mês</strong>
+          </div>
+          ${mode === "multifacial" ? `
+          <div class="calc-breakdown-item">
+            <span>Terminais faciais (${devices} un. em comodato)</span>
+            <strong>${extraDevices > 0 ? `+ ${formatBRL(extraMonthly)}/mês` : "1º incluído"}</strong>
+          </div>` : ""}
+          ${mode === "patrimonio" ? `
+          <div class="calc-breakdown-item">
+            <span>Compra de aparelhos (${devices} × ${formatBRL(PRICING_CONFIG.devicePurchasePrice)})</span>
+            <strong>${formatBRL(devicePurchaseTotal)}</strong>
+          </div>` : ""}
+          <div class="calc-breakdown-item">
+            <span>Adesão única (configuração + treinamento)</span>
+            <strong>${formatBRL(adhesion)}</strong>
+          </div>
+          <div class="calc-breakdown-item">
+            <span>Total estimado em ${months} ${months === 1 ? "mês" : "meses"} (mensalidades + inicial)</span>
+            <strong>${formatBRL(totalPeriod)}</strong>
+          </div>
+        </div>
+
+        <div class="calc-conditions-box">
+          <div><i data-lucide="check-circle-2"></i> <span><strong>Tecnologia:</strong> ${modeInfo.technology}</span></div>
+          <div><i data-lucide="shield-check"></i> <span><strong>Fidelidade:</strong> ${modeInfo.fidelity}</span></div>
+          <div><i data-lucide="award"></i> <span><strong>Garantia e suporte:</strong> ${modeInfo.warranty}</span></div>
+        </div>
+      `;
+    }
+
+    lastSimulationSummary = `Olá! Fiz uma simulação na calculadora da PAJO Tecnologia:\n` +
+      `• Modalidade: ${modeInfo.name}\n` +
+      `• Funcionários: ${employees} (${tier.label})\n` +
+      (mode === "multifacial" ? `• Aparelhos faciais: ${devices} (1º incluído${extraDevices > 0 ? ` + ${extraDevices} extra(s)` : ""})\n` : "") +
+      (mode === "patrimonio" ? `• Aparelhos adquiridos: ${devices} (${formatBRL(devicePurchaseTotal)})\n` : "") +
+      `• Mensalidade: ${formatBRL(monthly)}/mês\n` +
+      `• Adesão única: ${formatBRL(adhesion)}\n` +
+      `• Investimento inicial total: ${formatBRL(initialInvestment)}\n` +
+      `• Período simulado: ${months} meses (Total: ${formatBRL(totalPeriod)})`;
+  }
+
+  // Atualizar link de WhatsApp com o resumo
+  const waBtn = document.getElementById("calcWhatsappBtn");
+  if (waBtn) {
+    waBtn.href = `https://wa.me/${PRICING_CONFIG.whatsappNumber}?text=${encodeURIComponent(lastSimulationSummary)}`;
+  }
+
+  if (window.lucide) window.lucide.createIcons();
+};
+
+function initCalculator() {
+  const empInput = document.getElementById("calcEmployees");
+  const modeSelect = document.getElementById("calcMode");
+  const devInput = document.getElementById("calcDevices");
+  const monthsInput = document.getElementById("calcMonths");
+  if (!empInput || !modeSelect || !devInput || !monthsInput) return;
+
+  // Seleção pelos cartões de modalidade
+  document.querySelectorAll(".plan-select-card").forEach(card => {
+    card.addEventListener("click", () => {
+      const nextMode = card.getAttribute("data-mode");
+      if (nextMode && PLAN_MODES[nextMode]) {
+        modeSelect.value = nextMode;
+        window.calcPricing();
+      }
+    });
+  });
+
+  modeSelect.addEventListener("change", window.calcPricing);
+  empInput.addEventListener("input", window.calcPricing);
+  devInput.addEventListener("input", window.calcPricing);
+  monthsInput.addEventListener("input", window.calcPricing);
+
+  // Normalizar valores ao sair do campo
+  empInput.addEventListener("blur", () => {
+    const val = parseInt(empInput.value, 10);
+    if (isNaN(val) || val < 1) empInput.value = "1";
+    window.calcPricing();
+  });
+  monthsInput.addEventListener("blur", () => {
+    const val = parseInt(monthsInput.value, 10);
+    if (isNaN(val) || val < 1) monthsInput.value = "12";
+    window.calcPricing();
+  });
+  devInput.addEventListener("blur", () => {
+    const minVal = modeSelect.value === "multifacial" ? 1 : 0;
+    const val = parseInt(devInput.value, 10);
+    if (isNaN(val) || val < minVal) devInput.value = String(minVal);
+    window.calcPricing();
+  });
+
+  // Steppers
+  const empMinus = document.getElementById("empMinusBtn");
+  const empPlus = document.getElementById("empPlusBtn");
+  if (empMinus) {
+    empMinus.addEventListener("click", () => {
+      const cur = parseInt(empInput.value, 10) || 1;
+      empInput.value = String(Math.max(1, cur - 1));
+      window.calcPricing();
+    });
+  }
+  if (empPlus) {
+    empPlus.addEventListener("click", () => {
+      const cur = parseInt(empInput.value, 10) || 0;
+      empInput.value = String(cur + 1);
+      window.calcPricing();
+    });
+  }
+
+  const devMinus = document.getElementById("devMinusBtn");
+  const devPlus = document.getElementById("devPlusBtn");
+  if (devMinus) {
+    devMinus.addEventListener("click", () => {
+      const minVal = modeSelect.value === "multifacial" ? 1 : 0;
+      const cur = parseInt(devInput.value, 10) || minVal;
+      devInput.value = String(Math.max(minVal, cur - 1));
+      window.calcPricing();
+    });
+  }
+  if (devPlus) {
+    devPlus.addEventListener("click", () => {
+      const cur = parseInt(devInput.value, 10) || 0;
+      devInput.value = String(cur + 1);
+      window.calcPricing();
+    });
+  }
+
+  // Pills de faixa e meses
+  document.querySelectorAll("#tierQuickPills .q-pill").forEach(pill => {
+    pill.addEventListener("click", () => {
+      empInput.value = pill.getAttribute("data-emp") || "10";
+      window.calcPricing();
+    });
+  });
+
+  document.querySelectorAll("#monthQuickPills .q-pill").forEach(pill => {
+    pill.addEventListener("click", () => {
+      monthsInput.value = pill.getAttribute("data-months") || "24";
+      window.calcPricing();
+    });
+  });
+
+  // Tabela expansível da proposta
+  const toggleTableBtn = document.getElementById("toggleProposalTableBtn");
+  const detailsBox = document.getElementById("proposalDetailsBox");
+  if (toggleTableBtn && detailsBox) {
+    toggleTableBtn.addEventListener("click", () => {
+      const isExpanded = toggleTableBtn.getAttribute("aria-expanded") === "true";
+      toggleTableBtn.setAttribute("aria-expanded", String(!isExpanded));
+      detailsBox.hidden = isExpanded;
+    });
+  }
+
+  document.querySelectorAll(".proposal-table tbody tr[data-tier-emp]").forEach(row => {
+    row.addEventListener("click", () => {
+      empInput.value = row.getAttribute("data-tier-emp") || "10";
+      window.calcPricing();
+    });
+  });
+
+  // Preencher formulário de contato com a simulação
+  const fillContactBtn = document.getElementById("calcFillContactBtn");
+  if (fillContactBtn) {
+    fillContactBtn.addEventListener("click", () => {
+      const mode = PLAN_MODES[modeSelect.value] ? modeSelect.value : "multifacial";
+      const subjectEl = document.getElementById("formSubject");
+      const msgEl = document.getElementById("formMessage");
+      const contactSection = document.getElementById("contato");
+      const nameEl = document.getElementById("formName");
+
+      if (subjectEl) subjectEl.value = PLAN_MODES[mode].contactInterest;
+      if (msgEl) msgEl.value = lastSimulationSummary;
+      if (contactSection) contactSection.scrollIntoView({ behavior: "smooth" });
+      if (nameEl) setTimeout(() => nameEl.focus(), 450);
+      showToastNotification("Simulação preenchida no formulário de contato!");
+    });
+  }
+
+  window.calcPricing();
+}
+
+document.addEventListener("DOMContentLoaded", initCalculator);
