@@ -853,18 +853,18 @@ window.handleFormSubmit = async function(e) {
 
 /* CALCULADORA DE SIMULAÇÃO COMERCIAL (PROPOSTA PAJO TECNOLOGIA) */
 const PRICING_CONFIG = {
-  extraComodatoMonthly: 120.00,
+  extraComodatoMonthly: 150.00,
   devicePurchasePrice: 1450.00,
   whatsappNumber: "5587996540551"
 };
 
 const PRICING_TIERS = [
-  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 150.00, multifacial: 270.00, patrimonio: 130.00, adhesion: 299.00 },
-  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 175.00, multifacial: 295.00, patrimonio: 155.00, adhesion: 299.00 },
-  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 200.00, multifacial: 320.00, patrimonio: 180.00, adhesion: 299.00 },
-  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 250.00, multifacial: 370.00, patrimonio: 230.00, adhesion: 299.00 },
-  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 310.00, multifacial: 430.00, patrimonio: 290.00, adhesion: 299.00 },
-  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 360.00, multifacial: 480.00, patrimonio: 340.00, adhesion: 299.00 }
+  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 110.00, multifacial: 260.00, patrimonio: 90.00, adhesion: 299.00 },
+  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 135.00, multifacial: 285.00, patrimonio: 115.00, adhesion: 299.00 },
+  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 165.00, multifacial: 315.00, patrimonio: 145.00, adhesion: 299.00 },
+  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 220.00, multifacial: 370.00, patrimonio: 200.00, adhesion: 299.00 },
+  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 280.00, multifacial: 430.00, patrimonio: 260.00, adhesion: 299.00 },
+  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 330.00, multifacial: 480.00, patrimonio: 310.00, adhesion: 299.00 }
 ];
 
 const PLAN_MODES = {
@@ -881,8 +881,8 @@ const PLAN_MODES = {
     name: "Plano Multi-Facial",
     shortDesc: "Comodato • 1º aparelho incluído",
     technology: "Terminais Faciais (Comodato)",
-    fidelity: "24 meses",
-    fidelityShort: "Fidelidade: 24 meses",
+    fidelity: "24 meses (exclusivo do comodato)",
+    fidelityShort: "Fidelidade: 24 meses (comodato)",
     warranty: "Garantia total + Troca expressa",
     contactInterest: "Relógio de Ponto Físico RWTECH + Software"
   },
@@ -890,8 +890,8 @@ const PLAN_MODES = {
     name: "Plano Patrimônio",
     shortDesc: "Aparelho próprio • só software",
     technology: "Terminais Faciais (Aparelho próprio)",
-    fidelity: "Sem fidelidade no software",
-    fidelityShort: "Sem fidelidade no software",
+    fidelity: "Sem fidelidade",
+    fidelityShort: "Sem fidelidade",
     warranty: "Garantia de 12 meses de fábrica no terminal",
     contactInterest: "Relógio de Ponto Físico RWTECH + Software"
   }
@@ -962,7 +962,7 @@ window.calcPricing = function() {
       const extras = Math.max(0, devices - 1);
       if (devLabel) devLabel.innerHTML = `<i data-lucide="scan"></i> Total de Aparelhos Faciais`;
       if (devTag) devTag.textContent = extras === 0 ? "1º incluído" : `1º incluído + ${extras} extra${extras > 1 ? "s" : ""}`;
-      if (devNote) devNote.textContent = "O 1º terminal facial já está incluído na mensalidade. Cada aparelho extra em comodato soma R$ 120,00/mês.";
+      if (devNote) devNote.textContent = "O 1º terminal facial já está incluído na mensalidade. Cada aparelho extra em comodato soma R$ 150,00/mês.";
     } else {
       devInput.min = "0";
       if (devMinusBtn) devMinusBtn.disabled = devices <= 0;
@@ -1077,6 +1077,7 @@ window.calcPricing = function() {
       `• Modalidade: ${modeInfo.name}\n` +
       `• Funcionários: ${employees} (Acima de 100 — Sob consulta)\n` +
       (mode !== "mobile" ? `• Aparelhos faciais: ${devices}\n` : "") +
+      `• Fidelidade: ${modeInfo.fidelity}\n` +
       `• Implantação / Adesão única: A combinar\n` +
       `Gostaria de receber uma proposta comercial personalizada.`;
   } else {
@@ -1166,6 +1167,7 @@ window.calcPricing = function() {
       (mode === "multifacial" ? `• Aparelhos faciais: ${devices} (1º incluído${extraDevices > 0 ? ` + ${extraDevices} extra(s)` : ""})\n` : "") +
       (mode === "patrimonio" ? `• Aparelhos adquiridos: ${devices} (${formatBRL(devicePurchaseTotal)})\n` : "") +
       `• Mensalidade: ${formatBRL(monthly)}/mês\n` +
+      `• Fidelidade: ${modeInfo.fidelity}\n` +
       `• Implantação / Adesão única: ${formatBRL(adhesion)}\n` +
       `• Investimento inicial total: ${formatBRL(initialInvestment)}\n` +
       `• Período simulado: ${months} meses (Total: ${formatBRL(totalPeriod)})`;
