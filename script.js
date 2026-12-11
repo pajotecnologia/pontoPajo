@@ -859,12 +859,12 @@ const PRICING_CONFIG = {
 };
 
 const PRICING_TIERS = [
-  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 99.90, multifacial: 219.90, patrimonio: 79.90, adhesion: 299.00 },
-  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 124.90, multifacial: 244.90, patrimonio: 104.90, adhesion: 299.00 },
-  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 149.90, multifacial: 269.90, patrimonio: 129.90, adhesion: 299.00 },
-  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 199.90, multifacial: 319.90, patrimonio: 179.90, adhesion: 299.00 },
-  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 259.90, multifacial: 379.90, patrimonio: 239.90, adhesion: 299.00 },
-  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 309.90, multifacial: 429.90, patrimonio: 289.90, adhesion: 299.00 }
+  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 150.00, multifacial: 270.00, patrimonio: 130.00, adhesion: 299.00 },
+  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 175.00, multifacial: 295.00, patrimonio: 155.00, adhesion: 299.00 },
+  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 200.00, multifacial: 320.00, patrimonio: 180.00, adhesion: 299.00 },
+  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 250.00, multifacial: 370.00, patrimonio: 230.00, adhesion: 299.00 },
+  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 310.00, multifacial: 430.00, patrimonio: 290.00, adhesion: 299.00 },
+  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 360.00, multifacial: 480.00, patrimonio: 340.00, adhesion: 299.00 }
 ];
 
 const PLAN_MODES = {
@@ -976,6 +976,7 @@ window.calcPricing = function() {
   const cardMobile = document.getElementById("cardPriceMobile");
   const cardMulti = document.getElementById("cardPriceMulti");
   const cardPat = document.getElementById("cardPricePat");
+  const cardAdhesionText = tier.isCustomQuote ? "A combinar" : formatBRL(tier.adhesion);
   if (tier.isCustomQuote) {
     if (cardMobile) cardMobile.innerHTML = `Sob consulta`;
     if (cardMulti) cardMulti.innerHTML = `Sob consulta`;
@@ -985,6 +986,9 @@ window.calcPricing = function() {
     if (cardMulti) cardMulti.innerHTML = `${formatBRL(tier.multifacial)}<span>/mês</span>`;
     if (cardPat) cardPat.innerHTML = `${formatBRL(tier.patrimonio)}<span>/mês</span>`;
   }
+  document.querySelectorAll(".card-adhesion-val").forEach(el => {
+    el.textContent = cardAdhesionText;
+  });
 
   // Sincronizar cartão ativo e pills
   document.querySelectorAll(".plan-select-card").forEach(card => {

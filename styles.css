@@ -1548,6 +1548,17 @@ button, input, select, textarea {
   color: var(--text-secondary);
 }
 
+.plan-adhesion-line {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin: -0.15rem 0 0.25rem;
+}
+
+.plan-adhesion-line strong {
+  color: var(--brand-green);
+  font-weight: 700;
+}
+
 .plan-mini-list {
   list-style: none;
   display: flex;
