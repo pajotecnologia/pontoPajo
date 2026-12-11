@@ -853,19 +853,18 @@ window.handleFormSubmit = async function(e) {
 
 /* CALCULADORA DE SIMULAÇÃO COMERCIAL (PROPOSTA PAJO TECNOLOGIA) */
 const PRICING_CONFIG = {
-  adhesionFee: 199.00,
   extraComodatoMonthly: 120.00,
   devicePurchasePrice: 1450.00,
   whatsappNumber: "5587996540551"
 };
 
 const PRICING_TIERS = [
-  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 99.90, multifacial: 219.90, patrimonio: 79.90 },
-  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 124.90, multifacial: 244.90, patrimonio: 104.90 },
-  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 149.90, multifacial: 269.90, patrimonio: 129.90 },
-  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 199.90, multifacial: 319.90, patrimonio: 179.90 },
-  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 259.90, multifacial: 379.90, patrimonio: 239.90 },
-  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 309.90, multifacial: 429.90, patrimonio: 289.90 }
+  { max: 10, quickEmp: 10, label: "Até 10 funcionários", mobile: 99.90, multifacial: 219.90, patrimonio: 79.90, adhesion: 299.00 },
+  { max: 20, quickEmp: 20, label: "11 a 20 funcionários", mobile: 124.90, multifacial: 244.90, patrimonio: 104.90, adhesion: 299.00 },
+  { max: 30, quickEmp: 30, label: "21 a 30 funcionários", mobile: 149.90, multifacial: 269.90, patrimonio: 129.90, adhesion: 299.00 },
+  { max: 50, quickEmp: 50, label: "De 31 a 50 funcionários", mobile: 199.90, multifacial: 319.90, patrimonio: 179.90, adhesion: 299.00 },
+  { max: 80, quickEmp: 80, label: "De 51 a 80 funcionários", mobile: 259.90, multifacial: 379.90, patrimonio: 239.90, adhesion: 299.00 },
+  { max: 100, quickEmp: 100, label: "De 81 a 100 funcionários", mobile: 309.90, multifacial: 429.90, patrimonio: 289.90, adhesion: 299.00 }
 ];
 
 const PLAN_MODES = {
@@ -1021,7 +1020,6 @@ window.calcPricing = function() {
 
   // Calcular valores e montar resultado
   const body = document.getElementById("calcResultBody");
-  const adhesion = PRICING_CONFIG.adhesionFee;
 
   if (tier.isCustomQuote) {
     const extraDevices = mode === "multifacial" ? Math.max(0, devices - 1) : 0;
@@ -1039,7 +1037,7 @@ window.calcPricing = function() {
 
         <div class="calc-consulta-box">
           <h4>Acima de 100 funcionários: Plano Sob Consulta</h4>
-          <p>Para empresas com mais de 100 colaboradores, a PAJO Tecnologia prepara uma condição personalizada de software mantendo a transparência dos demais itens da proposta.</p>
+          <p>Para empresas com mais de 100 colaboradores, a PAJO Tecnologia prepara uma condição personalizada de software e implantação mantendo a transparência dos demais itens da proposta.</p>
         </div>
 
         <div class="calc-breakdown-list">
@@ -1058,8 +1056,8 @@ window.calcPricing = function() {
             <strong>${formatBRL(devicePurchaseTotal)}</strong>
           </div>` : ""}
           <div class="calc-breakdown-item">
-            <span>Adesão única (implantação e treinamento)</span>
-            <strong>${formatBRL(adhesion)}</strong>
+            <span>Implantação / Adesão única</span>
+            <strong>A combinar</strong>
           </div>
         </div>
 
@@ -1075,9 +1073,10 @@ window.calcPricing = function() {
       `• Modalidade: ${modeInfo.name}\n` +
       `• Funcionários: ${employees} (Acima de 100 — Sob consulta)\n` +
       (mode !== "mobile" ? `• Aparelhos faciais: ${devices}\n` : "") +
-      `• Adesão única: ${formatBRL(adhesion)}\n` +
+      `• Implantação / Adesão única: A combinar\n` +
       `Gostaria de receber uma proposta comercial personalizada.`;
   } else {
+    const adhesion = tier.adhesion;
     const baseMonthly = tier[mode];
     const extraDevices = mode === "multifacial" ? Math.max(0, devices - 1) : 0;
     const extraMonthly = extraDevices * PRICING_CONFIG.extraComodatoMonthly;
@@ -1140,7 +1139,7 @@ window.calcPricing = function() {
             <strong>${formatBRL(devicePurchaseTotal)}</strong>
           </div>` : ""}
           <div class="calc-breakdown-item">
-            <span>Adesão única (configuração + treinamento)</span>
+            <span>Implantação / Adesão única (configuração + treinamento)</span>
             <strong>${formatBRL(adhesion)}</strong>
           </div>
           <div class="calc-breakdown-item">
@@ -1163,7 +1162,7 @@ window.calcPricing = function() {
       (mode === "multifacial" ? `• Aparelhos faciais: ${devices} (1º incluído${extraDevices > 0 ? ` + ${extraDevices} extra(s)` : ""})\n` : "") +
       (mode === "patrimonio" ? `• Aparelhos adquiridos: ${devices} (${formatBRL(devicePurchaseTotal)})\n` : "") +
       `• Mensalidade: ${formatBRL(monthly)}/mês\n` +
-      `• Adesão única: ${formatBRL(adhesion)}\n` +
+      `• Implantação / Adesão única: ${formatBRL(adhesion)}\n` +
       `• Investimento inicial total: ${formatBRL(initialInvestment)}\n` +
       `• Período simulado: ${months} meses (Total: ${formatBRL(totalPeriod)})`;
   }
