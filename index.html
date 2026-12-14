@@ -650,7 +650,7 @@
           <span class="section-tag highlight-tag"><i data-lucide="calendar"></i> Ferramenta Prática de RH</span>
           <h2>Gerador de <span class="gradient-text">Escalas de Trabalho</span></h2>
           <p class="section-subtitle">
-            Escolha o modelo, defina horário, intervalo e dias de funcionamento. Clique em qualquer dia da tabela para ajustar folgas individuais — o sistema reorganiza a equipe na hora.
+            Escolha o modelo, defina o horário padrão e dias de funcionamento. Você também pode editar o <strong>horário individual de cada colaborador</strong> e clicar em qualquer dia da grade para ajustar folgas.
           </p>
         </div>
 
@@ -681,7 +681,7 @@
 
           <!-- PASSO 2: EQUIPE, HORÁRIOS E INTERVALO (4 MARCAÇÕES) -->
           <div class="scale-step-block">
-            <div class="scale-step-label"><span class="step-num">2</span> Informe equipe, horários e intervalo</div>
+            <div class="scale-step-label"><span class="step-num">2</span> Informe equipe e horário padrão (editável por colaborador na grade abaixo)</div>
             <div class="scale-inputs-grid">
               <div class="form-group">
                 <label for="scaleSector">Setor / Equipe</label>
@@ -945,6 +945,53 @@
 
         <div class="modal-bullet-box" id="modalBullets">
           <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: HORÁRIO INDIVIDUAL DO COLABORADOR -->
+  <div class="modal-layer" id="scaleShiftModal">
+    <div class="modal-card scale-shift-modal-card">
+      <button class="modal-close" id="scaleModalClose" aria-label="Fechar">
+        <i data-lucide="x"></i>
+      </button>
+
+      <div class="scale-modal-body">
+        <span class="modal-tag">Horário Individual</span>
+        <h3 class="modal-title" id="scaleModalEmpName">Colaborador 01</h3>
+        <p class="modal-desc" style="margin-bottom: 1rem;">Defina entrada, saída e intervalo específicos para este colaborador.</p>
+
+        <div class="scale-modal-times">
+          <div class="form-group">
+            <label for="scaleModalStart">Entrada</label>
+            <input type="time" id="scaleModalStart" value="08:00">
+          </div>
+          <div class="form-group">
+            <label for="scaleModalBreakStart">Saída Intervalo</label>
+            <input type="time" id="scaleModalBreakStart" value="12:00">
+          </div>
+          <div class="form-group">
+            <label for="scaleModalBreakEnd">Volta Intervalo</label>
+            <input type="time" id="scaleModalBreakEnd" value="13:00">
+          </div>
+          <div class="form-group">
+            <label for="scaleModalEnd">Saída</label>
+            <input type="time" id="scaleModalEnd" value="16:20">
+          </div>
+        </div>
+
+        <div class="scale-modal-preview" id="scaleModalPreview">
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="scale-modal-actions">
+          <button type="button" id="scaleModalSaveBtn" class="btn btn-primary btn-full">
+            <i data-lucide="check"></i> <span>Aplicar Horário</span>
+          </button>
+          <button type="button" id="scaleModalResetBtn" class="btn btn-outline btn-full">
+            <i data-lucide="rotate-ccw"></i> <span>Usar Horário Padrão da Equipe</span>
+          </button>
         </div>
       </div>
     </div>

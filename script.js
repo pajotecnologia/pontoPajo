@@ -1393,13 +1393,9 @@ function buildShiftWindow(startMin, grossMinutes, breakOffset, breakDuration) {
   };
 }
 
-/**
- * Gera a escala semanal equilibrada respeitando dias fechados do setor
- * e folgas específicas fixadas manualmente, reorganizando os colegas automaticamente.
- */
-function buildSchedulePlan(cfg) {
-  const startMin = parseTimeToMinutes(cfg.start);
-  let endMin = parseTimeToMinutes(cfg.end);
+function computeShiftSpec(startStr, breakStartStr, breakEndStr, endStr, fallbackBreakMin) {
+  const startMin = parseTimeToMinutes(startStr || "08:00");
+  let endMin = parseTimeToMinutes(endStr || "16:20");
   if (endMin <= startMin) endMin += 1440;
   const grossMinutes = endMin - startMin;
 
@@ -1407,9 +1403,9 @@ function buildSchedulePlan(cfg) {
   let breakOffset = 0;
   let breakOutOfRange = false;
 
-  if (cfg.breakStart && cfg.breakEnd && cfg.breakStart !== cfg.breakEnd) {
-    const bStartAbs = parseTimeToMinutes(cfg.breakStart);
-    let bEndAbs = parseTimeToMinutes(cfg.breakEnd);
+  if (breakStartStr && breakEndStr && breakStartStr !== breakEndStr) {
+    const bStartAbs = parseTimeToMinutes(breakStartStr);
+    let bEndAbs = parseTimeToMinutes(breakEndStr);
     if (bEndAbs <= bStartAbs) bEndAbs += 1440;
     const rawBreakMin = bEndAbs - bStartAbs;
     const offset = (bStartAbs - startMin + 1440) % 1440;
@@ -1419,12 +1415,36 @@ function buildSchedulePlan(cfg) {
     } else {
       breakOutOfRange = true;
     }
-  } else if (typeof cfg.breakMin === "number" && cfg.breakMin > 0 && !cfg.breakStart && !cfg.breakEnd) {
-    breakMin = Math.min(cfg.breakMin, Math.max(0, grossMinutes - 30));
+  } else if (typeof fallbackBreakMin === "number" && fallbackBreakMin > 0 && !breakStartStr && !breakEndStr) {
+    breakMin = Math.min(fallbackBreakMin, Math.max(0, grossMinutes - 30));
     breakOffset = Math.floor((grossMinutes - breakMin) / 2);
   }
 
   const netMinutes = Math.max(0, grossMinutes - breakMin);
+  const shiftWindow = buildShiftWindow(startMin, grossMinutes, breakOffset, breakMin);
+
+  return {
+    startStr: startStr || "08:00",
+    breakStartStr: breakStartStr || "",
+    breakEndStr: breakEndStr || "",
+    endStr: endStr || "16:20",
+    startMin,
+    grossMinutes,
+    breakMin,
+    breakOffset,
+    breakOutOfRange,
+    netMinutes,
+    shiftWindow
+  };
+}
+
+/**
+ * Gera a escala semanal equilibrada respeitando dias fechados do setor,
+ * folgas específicas e horários individuais por colaborador.
+ */
+function buildSchedulePlan(cfg) {
+  const defaultSpec = computeShiftSpec(cfg.start, cfg.breakStart, cfg.breakEnd, cfg.end, cfg.breakMin);
+  const { startMin, grossMinutes, breakMin, breakOffset, breakOutOfRange, netMinutes } = defaultSpec;
 
   const openMask = Array.isArray(cfg.openDaysMask) && cfg.openDaysMask.length === 7
     ? cfg.openDaysMask.slice()
@@ -1440,9 +1460,8 @@ function buildSchedulePlan(cfg) {
   const numShifts = cfg.scaleType === "turnos"
     ? cfg.shiftCount
     : (cfg.scaleType === "12x36" && cfg.is24h ? 2 : 1);
-  const baseShift = buildShiftWindow(startMin, grossMinutes, breakOffset, breakMin);
 
-  const shifts = [baseShift];
+  const shifts = [defaultSpec.shiftWindow];
   if (cfg.scaleType === "12x36" && cfg.is24h) {
     shifts.push(buildShiftWindow(startMin + grossMinutes, grossMinutes, breakOffset, breakMin));
   } else if (cfg.scaleType === "turnos") {
@@ -1451,7 +1470,7 @@ function buildSchedulePlan(cfg) {
     }
   }
 
-  // Equipe mínima ideal e carga semanal
+  // Equipe mínima ideal e carga semanal padrão
   let neededEmployees = cfg.minSimultaneous;
   let weeklyNetMinutes = 0;
   let workDaysPerEmp = openCount;
@@ -1482,16 +1501,41 @@ function buildSchedulePlan(cfg) {
   const manualOffDays = cfg.manualOffDays || {};
   const manual12x36Overrides = cfg.manual12x36Overrides || {};
   const manualNames = cfg.manualNames || {};
+  const manualRowSchedules = cfg.manualRowSchedules || {};
 
   const rows = [];
   const dayCounts = [0, 0, 0, 0, 0, 0, 0];
   let hasConsecutive12x36 = false;
   let manualPinCount = 0;
+  let customScheduleCount = 0;
 
-  function addRow(rowKey, defaultName, role, count, daysCells, shiftIndex) {
+  function resolveRowSpec(rowKey, baseShift) {
+    const custom = manualRowSchedules[rowKey];
+    if (custom) {
+      customScheduleCount++;
+      return { isCustom: true, spec: computeShiftSpec(custom.start, custom.breakStart, custom.breakEnd, custom.end) };
+    }
+    return {
+      isCustom: false,
+      spec: {
+        startStr: baseShift.startStr,
+        breakStartStr: breakMin > 0 ? formatMinutesToClock(parseTimeToMinutes(baseShift.startStr) + breakOffset) : "",
+        breakEndStr: breakMin > 0 ? formatMinutesToClock(parseTimeToMinutes(baseShift.startStr) + breakOffset + breakMin) : "",
+        endStr: baseShift.endStr,
+        grossMinutes,
+        breakMin,
+        breakOutOfRange,
+        netMinutes,
+        shiftWindow: baseShift
+      }
+    };
+  }
+
+  function addRow(rowKey, defaultName, role, count, daysCells, shiftIndex, rowInfo) {
     const displayName = manualNames[rowKey] ? manualNames[rowKey] : defaultName;
     const workedDays = daysCells.filter(c => !c.isOff).length;
-    const rowWeeklyMinutes = workedDays * netMinutes;
+    const rowNet = rowInfo.spec.netMinutes;
+    const rowWeeklyMinutes = workedDays * rowNet;
     rows.push({
       rowKey,
       name: displayName,
@@ -1502,6 +1546,9 @@ function buildSchedulePlan(cfg) {
       workedDays,
       rowWeeklyMinutes,
       rowWeeklyLabel: formatDurationHm(rowWeeklyMinutes),
+      isCustomSchedule: rowInfo.isCustom,
+      scheduleSpec: rowInfo.spec,
+      shiftSummary: `${rowInfo.spec.shiftWindow.startStr}–${rowInfo.spec.shiftWindow.endStr}`,
       daysCells
     });
     daysCells.forEach((cell, idx) => {
@@ -1529,6 +1576,8 @@ function buildSchedulePlan(cfg) {
       const qty = baseCount + (rem > 0 ? 1 : 0);
       if (rem > 0) rem--;
       const overrides = manual12x36Overrides[team.key] || {};
+      const rowInfo = resolveRowSpec(team.key, team.shift);
+      const activeShift = rowInfo.spec.shiftWindow;
 
       const cells = WEEK_DAYS.map((_, dIdx) => {
         if (!openDaySet.has(dIdx)) {
@@ -1539,7 +1588,7 @@ function buildSchedulePlan(cfg) {
         const works = hasOverride ? Boolean(overrides[dIdx]) : defaultWorks;
         if (hasOverride) manualPinCount++;
         return works
-          ? { text: team.shift.label, lines: team.shift.lines, isOff: false, isClosed: false, isPinned: hasOverride, isNight: team.shift.isNight }
+          ? { text: activeShift.label, lines: activeShift.lines, isOff: false, isClosed: false, isPinned: hasOverride, isNight: activeShift.isNight }
           : { text: hasOverride ? "FOLGA (fixa)" : "FOLGA", lines: [hasOverride ? "FOLGA (fixa)" : "FOLGA"], isOff: true, isClosed: false, isPinned: hasOverride, isNight: false };
       });
 
@@ -1550,13 +1599,13 @@ function buildSchedulePlan(cfg) {
       }
 
       if (qty > 0) {
-        addRow(team.key, team.label, `${qty} colab.`, qty, cells, tIdx % shifts.length);
+        addRow(team.key, team.label, `${qty} colab.`, qty, cells, tIdx % shifts.length, rowInfo);
       }
     });
   } else {
-    // Montar lista base de unidades (individuais até 15, agrupadas acima de 15)
+    // Montar lista base de unidades (individuais até 30, agrupadas acima de 30)
     const unitList = [];
-    if (cfg.employees <= 15) {
+    if (cfg.employees <= 30) {
       for (let i = 0; i < cfg.employees; i++) {
         const shiftIdx = i % shifts.length;
         const shift = shifts[shiftIdx];
@@ -1595,13 +1644,10 @@ function buildSchedulePlan(cfg) {
       });
     }
 
-    // Reorganização balanceada por turno: primeiro aloca folgas fixadas manualmente, depois equilibra o restante
     const offLoad = [0, 0, 0, 0, 0, 0, 0];
-    // Preferência natural de folga quando cargas estiverem empatadas (Dom -> Sáb -> demais dias)
     const tiePreference = [6, 5, 4, 3, 2, 1, 0];
     const assignedOffSets = new Map();
 
-    // Passo 1: unidades com folga manual definida pelo usuário
     unitList.forEach(unit => {
       const pinned = (manualOffDays[unit.rowKey] || []).filter(d => openDaySet.has(d));
       if (pinned.length === 0) return;
@@ -1609,7 +1655,6 @@ function buildSchedulePlan(cfg) {
       const offSet = new Set(pinned);
       manualPinCount += pinned.length;
 
-      // Se faltam folgas para cumprir o modelo (ex: 5x2 em 7 dias com só 1 dia fixado), completa no dia de menor carga de folgas
       while (offSet.size < offsInsideOpen) {
         const candidates = openDayIndices.filter(d => !offSet.has(d));
         if (candidates.length === 0) break;
@@ -1623,7 +1668,6 @@ function buildSchedulePlan(cfg) {
       assignedOffSets.set(unit.rowKey, { offSet, pinnedSet: new Set(pinned) });
     });
 
-    // Passo 2: unidades sem folga manual são distribuídas automaticamente nos dias com mais gente disponível
     unitList.forEach(unit => {
       if (assignedOffSets.has(unit.rowKey)) return;
       const offSet = new Set();
@@ -1642,6 +1686,9 @@ function buildSchedulePlan(cfg) {
 
     unitList.forEach(unit => {
       const info = assignedOffSets.get(unit.rowKey);
+      const rowInfo = resolveRowSpec(unit.rowKey, unit.shift);
+      const activeShift = rowInfo.spec.shiftWindow;
+
       const cells = WEEK_DAYS.map((_, dIdx) => {
         if (!openDaySet.has(dIdx)) {
           return { text: "FECHADO", isOff: true, isClosed: true, isPinned: false, isNight: false };
@@ -1657,15 +1704,15 @@ function buildSchedulePlan(cfg) {
           };
         }
         return {
-          text: unit.shift.label,
-          lines: unit.shift.lines,
+          text: activeShift.label,
+          lines: activeShift.lines,
           isOff: false,
           isClosed: false,
           isPinned: false,
-          isNight: unit.shift.isNight
+          isNight: activeShift.isNight
         };
       });
-      addRow(unit.rowKey, unit.defaultName, unit.role, unit.count, cells, unit.shiftIndex);
+      addRow(unit.rowKey, unit.defaultName, unit.role, unit.count, cells, unit.shiftIndex, rowInfo);
     });
   }
 
@@ -1708,37 +1755,55 @@ function buildSchedulePlan(cfg) {
     alerts.push({
       type: "warn",
       icon: "alert-circle",
-      text: `<strong>Intervalo fora do turno:</strong> o horário de intervalo (<strong>${escapeHtml(cfg.breakStart)}–${escapeHtml(cfg.breakEnd)}</strong>) deve ficar dentro da jornada (${escapeHtml(cfg.start)} às ${escapeHtml(cfg.end)}).`
+      text: `<strong>Intervalo fora do turno padrão:</strong> o horário de intervalo (<strong>${escapeHtml(cfg.breakStart)}–${escapeHtml(cfg.breakEnd)}</strong>) deve ficar dentro de ${escapeHtml(cfg.start)} às ${escapeHtml(cfg.end)}.`
     });
   }
 
-  if (netMinutes > 360 && breakMin < 60) {
+  const outOfRangeCustom = rows.filter(r => r.isCustomSchedule && r.scheduleSpec.breakOutOfRange);
+  if (outOfRangeCustom.length > 0) {
     alerts.push({
       type: "warn",
       icon: "alert-circle",
-      text: `<strong>Intervalo CLT:</strong> jornadas acima de 6h/dia exigem intervalo mínimo de <strong>1 hora</strong> (ou 30 min mediante acordo/convenção coletiva).`
-    });
-  } else if (netMinutes > 240 && netMinutes <= 360 && breakMin < 15) {
-    alerts.push({
-      type: "warn",
-      icon: "alert-circle",
-      text: `<strong>Intervalo CLT:</strong> jornadas entre 4h e 6h/dia exigem intervalo mínimo de <strong>15 minutos</strong>.`
+      text: `<strong>Intervalo fora do turno individual:</strong> verifique ${outOfRangeCustom.map(r => escapeHtml(r.name)).join(", ")}.`
     });
   }
 
-  if (cfg.scaleType !== "12x36" && weeklyNetMinutes > 2640) {
+  const shortBreakRows6h = rows.filter(r => r.scheduleSpec.netMinutes > 360 && r.scheduleSpec.breakMin < 60);
+  const shortBreakRows4h = rows.filter(r => r.scheduleSpec.netMinutes > 240 && r.scheduleSpec.netMinutes <= 360 && r.scheduleSpec.breakMin < 15);
+  if (shortBreakRows6h.length > 0) {
+    const who = customScheduleCount > 0 ? ` (${shortBreakRows6h.map(r => escapeHtml(r.name)).join(", ")})` : "";
     alerts.push({
       type: "warn",
       icon: "alert-circle",
-      text: `<strong>Carga semanal acima de 44h:</strong> a configuração atual soma <strong>${formatDurationHm(weeklyNetMinutes)}/semana</strong> por colaborador.`
+      text: `<strong>Intervalo CLT${who}:</strong> jornadas acima de 6h/dia exigem intervalo mínimo de <strong>1 hora</strong> (ou 30 min mediante acordo coletivo).`
+    });
+  } else if (shortBreakRows4h.length > 0) {
+    const who = customScheduleCount > 0 ? ` (${shortBreakRows4h.map(r => escapeHtml(r.name)).join(", ")})` : "";
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Intervalo CLT${who}:</strong> jornadas entre 4h e 6h/dia exigem intervalo mínimo de <strong>15 minutos</strong>.`
     });
   }
 
-  if (shifts.some(s => s.isNight)) {
+  const over44Rows = cfg.scaleType !== "12x36" ? rows.filter(r => r.rowWeeklyMinutes > 2640) : [];
+  if (over44Rows.length > 0) {
+    const detail = customScheduleCount > 0
+      ? over44Rows.map(r => `${escapeHtml(r.name)} (${r.rowWeeklyLabel})`).join(", ")
+      : `${formatDurationHm(weeklyNetMinutes)}/semana por colaborador`;
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Carga semanal acima de 44h:</strong> ${detail}.`
+    });
+  }
+
+  const hasAnyNight = shifts.some(s => s.isNight) || rows.some(r => r.scheduleSpec.shiftWindow.isNight);
+  if (hasAnyNight) {
     alerts.push({
       type: "info",
       icon: "info",
-      text: `<strong>Horário noturno (22h às 05h):</strong> este turno envolve período noturno (aplica-se adicional noturno e hora noturna reduzida de 52m30s).`
+      text: `<strong>Horário noturno (22h às 05h):</strong> há turno em período noturno (aplica-se adicional noturno e hora noturna reduzida de 52m30s).`
     });
   }
 
@@ -1769,6 +1834,8 @@ function buildSchedulePlan(cfg) {
     rows,
     dayCounts,
     manualPinCount,
+    customScheduleCount,
+    over44Count: over44Rows.length,
     alerts
   };
 }
@@ -1777,6 +1844,8 @@ let scaleOpenDaysMask = [true, true, true, true, true, true, false];
 let scaleManualOffDays = {};
 let scaleManual12x36Overrides = {};
 let scaleManualNames = {};
+let scaleManualRowSchedules = {};
+let activeModalRowKey = null;
 let lastScaleState = null;
 let lastScalePlan = null;
 let lastScaleSummary = "";
@@ -1796,7 +1865,8 @@ function readScaleState() {
     end: document.getElementById("scaleEnd")?.value || "16:20",
     manualOffDays: scaleManualOffDays,
     manual12x36Overrides: scaleManual12x36Overrides,
-    manualNames: scaleManualNames
+    manualNames: scaleManualNames,
+    manualRowSchedules: scaleManualRowSchedules
   };
 }
 
@@ -1888,18 +1958,26 @@ function renderScalePlanner() {
 
   const resetBtn = document.getElementById("scaleResetOffBtn");
   if (resetBtn) {
-    resetBtn.style.display = plan.manualPinCount > 0 ? "inline-flex" : "none";
+    resetBtn.style.display = (plan.manualPinCount > 0 || plan.customScheduleCount > 0) ? "inline-flex" : "none";
   }
 
   const summaryArea = document.getElementById("scaleSummaryArea");
   if (summaryArea) {
-    const weeklyLabel = cfg.scaleType === "12x36" ? "~38h30 a 42h/sem" : `${formatDurationHm(plan.weeklyNetMinutes)}/sem`;
+    const hasCustomSchedules = plan.customScheduleCount > 0;
+    const weeklyLabel = hasCustomSchedules
+      ? `${formatDurationHm(Math.min(...plan.rows.map(r => r.rowWeeklyMinutes)))} a ${formatDurationHm(Math.max(...plan.rows.map(r => r.rowWeeklyMinutes)))}`
+      : (cfg.scaleType === "12x36" ? "~38h30 a 42h/sem" : `${formatDurationHm(plan.weeklyNetMinutes)}/sem`);
     const weeklyNote = cfg.scaleType === "12x36"
       ? "Plantão alternado"
-      : (plan.weeklyNetMinutes <= 2640 ? "Dentro das 44h CLT" : "Acima de 44h CLT");
-    const breakSub = plan.breakMin > 0
-      ? `Intervalo: ${plan.shifts[0].breakRange} (${formatDurationHm(plan.breakMin)})`
-      : "Sem intervalo";
+      : (plan.over44Count === 0 ? "Dentro das 44h CLT" : "Há jornada acima de 44h");
+    const dayDurationLabel = hasCustomSchedules
+      ? `${formatDurationHm(Math.min(...plan.rows.map(r => r.scheduleSpec.netMinutes)))} a ${formatDurationHm(Math.max(...plan.rows.map(r => r.scheduleSpec.netMinutes)))}`
+      : formatDurationHm(plan.netMinutes);
+    const breakSub = hasCustomSchedules
+      ? `${plan.customScheduleCount} horário(s) personalizado(s)`
+      : (plan.breakMin > 0
+          ? `Intervalo: ${plan.shifts[0].breakRange} (${formatDurationHm(plan.breakMin)})`
+          : "Sem intervalo");
     const coverageTitle = plan.hasCoverage
       ? "Cobertura OK"
       : (cfg.employees < plan.neededEmployees ? `Faltam ${plan.neededEmployees - cfg.employees}` : "Ajustar folgas");
@@ -1911,10 +1989,10 @@ function renderScalePlanner() {
       <div class="scale-kpis-row">
         <div class="scale-kpi-card">
           <span class="calc-kpi-label">Jornada por Dia</span>
-          <div class="calc-kpi-val">${formatDurationHm(plan.netMinutes)}</div>
+          <div class="calc-kpi-val">${dayDurationLabel}</div>
           <span class="calc-kpi-sub">${breakSub}</span>
         </div>
-        <div class="scale-kpi-card ${cfg.scaleType !== "12x36" && plan.weeklyNetMinutes > 2640 ? "warn" : ""}">
+        <div class="scale-kpi-card ${plan.over44Count > 0 ? "warn" : ""}">
           <span class="calc-kpi-label">Carga Semanal</span>
           <div class="calc-kpi-val">${weeklyLabel}</div>
           <span class="calc-kpi-sub">${weeklyNote}</span>
@@ -1960,12 +2038,21 @@ function renderScalePlanner() {
       <tbody>
         ${plan.rows.map(r => {
           const roleNote = (r.count > 1 || plan.shifts.length > 1) ? `<small style="display:block;color:var(--text-muted);font-weight:500;">${escapeHtml(r.role)}</small>` : "";
+          const editLabel = r.isCustomSchedule ? `${r.shiftSummary} (editar)` : "Editar horário";
           return `
           <tr>
-            <td>${r.editableName
-              ? `<input type="text" class="scale-name-input" data-row-key="${escapeHtml(r.rowKey)}" value="${escapeHtml(r.name)}" aria-label="Nome do funcionário">${roleNote}`
-              : `${escapeHtml(r.name)}${roleNote}`
-            }</td>
+            <td>
+              <div class="scale-emp-cell">
+                ${r.editableName
+                  ? `<input type="text" class="scale-name-input" data-row-key="${escapeHtml(r.rowKey)}" value="${escapeHtml(r.name)}" aria-label="Nome do funcionário">`
+                  : `<span>${escapeHtml(r.name)}</span>`
+                }
+                ${roleNote}
+                <button type="button" class="btn-edit-shift ${r.isCustomSchedule ? "custom" : ""}" data-row-key="${escapeHtml(r.rowKey)}" title="Definir horário individual de entrada, intervalo e saída">
+                  <i data-lucide="clock"></i> <span>${editLabel}</span>
+                </button>
+              </div>
+            </td>
             ${r.daysCells.map((c, dIdx) => {
               const cls = [
                 c.isOff ? "off" : "",
@@ -2042,6 +2129,60 @@ function exportScaleCsv() {
   showToastNotification("Planilha da escala baixada em CSV!");
 }
 
+function updateScaleModalPreview() {
+  const previewEl = document.getElementById("scaleModalPreview");
+  if (!previewEl) return;
+  const startVal = document.getElementById("scaleModalStart")?.value || "08:00";
+  const bStartVal = document.getElementById("scaleModalBreakStart")?.value ?? "";
+  const bEndVal = document.getElementById("scaleModalBreakEnd")?.value ?? "";
+  const endVal = document.getElementById("scaleModalEnd")?.value || "16:20";
+
+  const spec = computeShiftSpec(startVal, bStartVal, bEndVal, endVal);
+  if (spec.breakOutOfRange) {
+    previewEl.className = "scale-modal-preview warn";
+    previewEl.innerHTML = `<strong>Atenção:</strong> o intervalo (${escapeHtml(bStartVal)}–${escapeHtml(bEndVal)}) precisa ficar entre ${escapeHtml(startVal)} e ${escapeHtml(endVal)}.`;
+  } else {
+    previewEl.className = "scale-modal-preview";
+    previewEl.innerHTML = `<strong>Grade diária:</strong> ${spec.shiftWindow.label} &bull; <strong>Jornada líquida:</strong> ${formatDurationHm(spec.netMinutes)}/dia`;
+  }
+}
+
+function openScaleShiftModal(rowKey) {
+  if (!lastScalePlan) return;
+  const row = lastScalePlan.rows.find(r => r.rowKey === rowKey);
+  const modal = document.getElementById("scaleShiftModal");
+  if (!row || !modal) return;
+
+  activeModalRowKey = rowKey;
+  const nameEl = document.getElementById("scaleModalEmpName");
+  const startEl = document.getElementById("scaleModalStart");
+  const bStartEl = document.getElementById("scaleModalBreakStart");
+  const bEndEl = document.getElementById("scaleModalBreakEnd");
+  const endEl = document.getElementById("scaleModalEnd");
+  const resetModalBtn = document.getElementById("scaleModalResetBtn");
+
+  const displayName = scaleManualNames[rowKey] ? scaleManualNames[rowKey] : row.name;
+  if (nameEl) nameEl.textContent = displayName;
+  if (startEl) startEl.value = row.scheduleSpec.startStr;
+  if (bStartEl) bStartEl.value = row.scheduleSpec.breakStartStr;
+  if (bEndEl) bEndEl.value = row.scheduleSpec.breakEndStr;
+  if (endEl) endEl.value = row.scheduleSpec.endStr;
+  if (resetModalBtn) resetModalBtn.style.display = row.isCustomSchedule ? "inline-flex" : "none";
+
+  updateScaleModalPreview();
+  modal.classList.add("active");
+  document.body.style.overflow = "hidden";
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function closeScaleShiftModal() {
+  const modal = document.getElementById("scaleShiftModal");
+  if (!modal) return;
+  modal.classList.remove("active");
+  document.body.style.overflow = "auto";
+  activeModalRowKey = null;
+}
+
 function initScalePlanner() {
   const scaleTypeEl = document.getElementById("scaleType");
   if (!scaleTypeEl) return;
@@ -2068,6 +2209,7 @@ function initScalePlanner() {
       if (endEl) endEl.value = def.end;
       scaleManualOffDays = {};
       scaleManual12x36Overrides = {};
+      scaleManualRowSchedules = {};
       renderScalePlanner();
     });
   });
@@ -2098,9 +2240,15 @@ function initScalePlanner() {
     el.addEventListener("change", renderScalePlanner);
   });
 
-  // Delegação de clique e edição de nome diretamente na grade (sem destruir o DOM no blur)
+  // Delegação de clique (folga ou editar horário) e edição de nome diretamente na grade
   if (tableEl) {
     tableEl.addEventListener("click", (e) => {
+      const editBtn = e.target.closest(".btn-edit-shift");
+      if (editBtn) {
+        const rowKey = editBtn.getAttribute("data-row-key");
+        if (rowKey) openScaleShiftModal(rowKey);
+        return;
+      }
       const btn = e.target.closest(".shift-cell-btn");
       if (!btn || btn.disabled) return;
       const rowKey = btn.getAttribute("data-row-key");
@@ -2152,8 +2300,52 @@ function initScalePlanner() {
   document.getElementById("scaleResetOffBtn")?.addEventListener("click", () => {
     scaleManualOffDays = {};
     scaleManual12x36Overrides = {};
+    scaleManualRowSchedules = {};
     renderScalePlanner();
     showToastNotification("Escala reorganizada automaticamente!");
+  });
+
+  // Modal de horário individual do colaborador
+  ["scaleModalStart", "scaleModalBreakStart", "scaleModalBreakEnd", "scaleModalEnd"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener("input", updateScaleModalPreview);
+      el.addEventListener("change", updateScaleModalPreview);
+    }
+  });
+
+  document.getElementById("scaleModalSaveBtn")?.addEventListener("click", () => {
+    if (!activeModalRowKey) return;
+    scaleManualRowSchedules[activeModalRowKey] = {
+      start: document.getElementById("scaleModalStart")?.value || "08:00",
+      breakStart: document.getElementById("scaleModalBreakStart")?.value ?? "",
+      breakEnd: document.getElementById("scaleModalBreakEnd")?.value ?? "",
+      end: document.getElementById("scaleModalEnd")?.value || "16:20"
+    };
+    closeScaleShiftModal();
+    renderScalePlanner();
+    showToastNotification("Horário individual aplicado!");
+  });
+
+  document.getElementById("scaleModalResetBtn")?.addEventListener("click", () => {
+    if (!activeModalRowKey) return;
+    delete scaleManualRowSchedules[activeModalRowKey];
+    closeScaleShiftModal();
+    renderScalePlanner();
+    showToastNotification("Horário padrão restaurado para o colaborador!");
+  });
+
+  document.getElementById("scaleModalClose")?.addEventListener("click", closeScaleShiftModal);
+  const shiftModal = document.getElementById("scaleShiftModal");
+  if (shiftModal) {
+    shiftModal.addEventListener("click", (e) => {
+      if (e.target === shiftModal) closeScaleShiftModal();
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && shiftModal && shiftModal.classList.contains("active")) {
+      closeScaleShiftModal();
+    }
   });
 
   document.getElementById("scaleDownloadCsvBtn")?.addEventListener("click", exportScaleCsv);
