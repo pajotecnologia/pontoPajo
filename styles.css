@@ -1677,8 +1677,7 @@ button, input, select, textarea {
 }
 
 .calc-stepper input,
-.calc-select,
-.calc-months-input {
+.calc-select {
   width: 100%;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
@@ -1696,8 +1695,7 @@ button, input, select, textarea {
 }
 
 .calc-stepper input:focus,
-.calc-select:focus,
-.calc-months-input:focus {
+.calc-select:focus {
   border-color: var(--brand-green);
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
 }
@@ -1740,19 +1738,6 @@ button, input, select, textarea {
   font-size: 0.79rem;
   color: var(--text-secondary);
   line-height: 1.45;
-}
-
-.calc-months-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.calc-months-input {
-  width: 96px;
-  text-align: center;
 }
 
 .calc-summary-panel {
@@ -1820,6 +1805,12 @@ button, input, select, textarea {
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.2;
+}
+
+.calc-kpi-val span {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .calc-kpi.primary .calc-kpi-val {

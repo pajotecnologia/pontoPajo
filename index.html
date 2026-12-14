@@ -506,6 +506,7 @@
               <div class="calc-control-block">
                 <div class="calc-label-row">
                   <label for="calcMode"><i data-lucide="layers"></i> Modalidade do Plano</label>
+                  <span class="calc-helper-tag" id="calcFidelityBadge">Fidelidade: 24 meses (comodato)</span>
                 </div>
                 <select id="calcMode" class="calc-select">
                   <option value="mobile">Mobile (App Celular/Tablet, sem aparelho)</option>
@@ -527,21 +528,6 @@
                 <p class="calc-field-note" id="calcDevicesNote">
                   O 1º terminal facial já está incluído na mensalidade. Cada aparelho extra em comodato soma R$ 150,00/mês.
                 </p>
-              </div>
-
-              <div class="calc-control-block">
-                <div class="calc-label-row">
-                  <label for="calcMonths"><i data-lucide="calendar"></i> Período da Simulação (meses)</label>
-                  <span class="calc-helper-tag" id="calcFidelityBadge">Fidelidade: 24 meses (comodato)</span>
-                </div>
-                <div class="calc-months-row">
-                  <div class="calc-quick-pills" id="monthQuickPills">
-                    <button type="button" class="q-pill" data-months="12">12 meses</button>
-                    <button type="button" class="q-pill active" data-months="24">24 meses</button>
-                    <button type="button" class="q-pill" data-months="36">36 meses</button>
-                  </div>
-                  <input type="number" id="calcMonths" min="1" max="120" value="24" class="calc-months-input" aria-label="Meses de simulação">
-                </div>
               </div>
             </div>
 

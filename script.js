@@ -919,12 +919,10 @@ window.calcPricing = function() {
   const empInput = document.getElementById("calcEmployees");
   const modeSelect = document.getElementById("calcMode");
   const devInput = document.getElementById("calcDevices");
-  const monthsInput = document.getElementById("calcMonths");
-  if (!empInput || !modeSelect || !devInput || !monthsInput) return;
+  if (!empInput || !modeSelect || !devInput) return;
 
   const employees = Math.max(1, parseInt(empInput.value, 10) || 1);
   const mode = PLAN_MODES[modeSelect.value] ? modeSelect.value : "multifacial";
-  const months = Math.max(1, parseInt(monthsInput.value, 10) || 12);
   const modeInfo = PLAN_MODES[mode];
   const tier = getTierForEmployees(employees);
 
@@ -1002,11 +1000,6 @@ window.calcPricing = function() {
     pill.classList.toggle("active", val === tier.quickEmp);
   });
 
-  document.querySelectorAll("#monthQuickPills .q-pill").forEach(pill => {
-    const val = parseInt(pill.getAttribute("data-months"), 10);
-    pill.classList.toggle("active", val === months);
-  });
-
   document.querySelectorAll(".proposal-table tbody tr[data-tier-emp]").forEach(row => {
     const val = parseInt(row.getAttribute("data-tier-emp"), 10);
     row.classList.toggle("active-tier", val === tier.quickEmp);
@@ -1019,7 +1012,6 @@ window.calcPricing = function() {
   const fidelityBadge = document.getElementById("calcFidelityBadge");
   if (fidelityBadge) {
     fidelityBadge.textContent = modeInfo.fidelityShort;
-    fidelityBadge.classList.toggle("warn", mode === "multifacial" && months < 24);
   }
 
   // Calcular valores e montar resultado
@@ -1086,10 +1078,10 @@ window.calcPricing = function() {
     const extraDevices = mode === "multifacial" ? Math.max(0, devices - 1) : 0;
     const extraMonthly = extraDevices * PRICING_CONFIG.extraComodatoMonthly;
     const monthly = baseMonthly + extraMonthly;
+    const perEmployee = monthly / employees;
 
     const devicePurchaseTotal = mode === "patrimonio" ? devices * PRICING_CONFIG.devicePurchasePrice : 0;
     const initialInvestment = adhesion + devicePurchaseTotal;
-    const totalPeriod = (monthly * months) + initialInvestment;
 
     let monthlySubText = `Faixa: ${tier.label}`;
     if (mode === "multifacial" && extraDevices > 0) {
@@ -1100,10 +1092,7 @@ window.calcPricing = function() {
       monthlySubText = "Somente licença do software";
     }
 
-    let initialSubText = `Adesão única de ${formatBRL(adhesion)}`;
-    if (mode === "patrimonio" && devices > 0) {
-      initialSubText = `Adesão ${formatBRL(adhesion)} + ${devices} terminal(is)`;
-    }
+    const perEmployeeSubText = `Para ${employees} ${employees === 1 ? "funcionário" : "funcionários"}`;
 
     if (body) {
       body.innerHTML = `
@@ -1122,9 +1111,9 @@ window.calcPricing = function() {
             <span class="calc-kpi-sub">${monthlySubText}</span>
           </div>
           <div class="calc-kpi">
-            <span class="calc-kpi-label">Investimento inicial (único)</span>
-            <div class="calc-kpi-val">${formatBRL(initialInvestment)}</div>
-            <span class="calc-kpi-sub">${initialSubText}</span>
+            <span class="calc-kpi-label">Valor por funcionário</span>
+            <div class="calc-kpi-val">${formatBRL(perEmployee)}<span>/mês</span></div>
+            <span class="calc-kpi-sub">${perEmployeeSubText}</span>
           </div>
         </div>
 
@@ -1147,10 +1136,11 @@ window.calcPricing = function() {
             <span>Implantação / Adesão única (configuração + treinamento)</span>
             <strong>${formatBRL(adhesion)}</strong>
           </div>
+          ${mode === "patrimonio" && devices > 0 ? `
           <div class="calc-breakdown-item">
-            <span>Total estimado em ${months} ${months === 1 ? "mês" : "meses"} (mensalidades + inicial)</span>
-            <strong>${formatBRL(totalPeriod)}</strong>
-          </div>
+            <span>Investimento inicial único (adesão + aparelhos)</span>
+            <strong>${formatBRL(initialInvestment)}</strong>
+          </div>` : ""}
         </div>
 
         <div class="calc-conditions-box">
@@ -1166,11 +1156,10 @@ window.calcPricing = function() {
       `• Funcionários: ${employees} (${tier.label})\n` +
       (mode === "multifacial" ? `• Aparelhos faciais: ${devices} (1º incluído${extraDevices > 0 ? ` + ${extraDevices} extra(s)` : ""})\n` : "") +
       (mode === "patrimonio" ? `• Aparelhos adquiridos: ${devices} (${formatBRL(devicePurchaseTotal)})\n` : "") +
-      `• Mensalidade: ${formatBRL(monthly)}/mês\n` +
+      `• Mensalidade: ${formatBRL(monthly)}/mês (${formatBRL(perEmployee)} por funcionário)\n` +
       `• Fidelidade: ${modeInfo.fidelity}\n` +
-      `• Implantação / Adesão única: ${formatBRL(adhesion)}\n` +
-      `• Investimento inicial total: ${formatBRL(initialInvestment)}\n` +
-      `• Período simulado: ${months} meses (Total: ${formatBRL(totalPeriod)})`;
+      `• Implantação / Adesão única: ${formatBRL(adhesion)}` +
+      (mode === "patrimonio" && devices > 0 ? `\n• Investimento inicial total (adesão + aparelhos): ${formatBRL(initialInvestment)}` : "");
   }
 
   // Atualizar link de WhatsApp com o resumo
@@ -1186,8 +1175,7 @@ function initCalculator() {
   const empInput = document.getElementById("calcEmployees");
   const modeSelect = document.getElementById("calcMode");
   const devInput = document.getElementById("calcDevices");
-  const monthsInput = document.getElementById("calcMonths");
-  if (!empInput || !modeSelect || !devInput || !monthsInput) return;
+  if (!empInput || !modeSelect || !devInput) return;
 
   // Seleção pelos cartões de modalidade
   document.querySelectorAll(".plan-select-card").forEach(card => {
@@ -1203,17 +1191,11 @@ function initCalculator() {
   modeSelect.addEventListener("change", window.calcPricing);
   empInput.addEventListener("input", window.calcPricing);
   devInput.addEventListener("input", window.calcPricing);
-  monthsInput.addEventListener("input", window.calcPricing);
 
   // Normalizar valores ao sair do campo
   empInput.addEventListener("blur", () => {
     const val = parseInt(empInput.value, 10);
     if (isNaN(val) || val < 1) empInput.value = "1";
-    window.calcPricing();
-  });
-  monthsInput.addEventListener("blur", () => {
-    const val = parseInt(monthsInput.value, 10);
-    if (isNaN(val) || val < 1) monthsInput.value = "12";
     window.calcPricing();
   });
   devInput.addEventListener("blur", () => {
@@ -1259,17 +1241,10 @@ function initCalculator() {
     });
   }
 
-  // Pills de faixa e meses
+  // Pills de faixa
   document.querySelectorAll("#tierQuickPills .q-pill").forEach(pill => {
     pill.addEventListener("click", () => {
       empInput.value = pill.getAttribute("data-emp") || "10";
-      window.calcPricing();
-    });
-  });
-
-  document.querySelectorAll("#monthQuickPills .q-pill").forEach(pill => {
-    pill.addEventListener("click", () => {
-      monthsInput.value = pill.getAttribute("data-months") || "24";
       window.calcPricing();
     });
   });
