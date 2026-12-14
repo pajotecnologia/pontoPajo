@@ -60,6 +60,7 @@
         <a href="#recursos" class="nav-item">Funcionalidades</a>
         <a href="#portaria671" class="nav-item">Portaria 671</a>
         <a href="#calculadora" class="nav-item">Planos &amp; Calculadora</a>
+        <a href="#escalas" class="nav-item">Escalas</a>
         <a href="#contato" class="nav-item">Contato</a>
       </nav>
 
@@ -642,6 +643,168 @@
       </div>
     </section>
 
+    <!-- SECTION: GERADOR DE ESCALAS DE TRABALHO -->
+    <section class="section scale-section" id="escalas">
+      <div class="container">
+        <div class="section-heading">
+          <span class="section-tag highlight-tag"><i data-lucide="calendar"></i> Ferramenta Gratuita</span>
+          <h2>Gerador de <span class="gradient-text">Escalas de Trabalho</span></h2>
+          <p class="section-subtitle">
+            Informe horários, quantidade de funcionários, dias de funcionamento e selecione folgas específicas — o sistema reorganiza a equipe automaticamente e valida a cobertura.
+          </p>
+        </div>
+
+        <div class="card scale-shell">
+          <div class="scale-builder-grid">
+            <!-- Coluna 1: Equipe, Modelo e Cobertura -->
+            <div class="scale-form-col">
+              <div class="scale-group-title">
+                <i data-lucide="users"></i> <span>1. Equipe, Modelo e Cobertura</span>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="scaleSector">Setor / Equipe:</label>
+                  <input type="text" id="scaleSector" value="Operação / Atendimento" placeholder="Ex: Recepção, Loja, Cozinha">
+                </div>
+                <div class="form-group">
+                  <label for="scaleType">Modelo de Escala:</label>
+                  <select id="scaleType">
+                    <option value="5x2">5x2 (5 dias trabalho × 2 folgas)</option>
+                    <option value="6x1" selected>6x1 (6 dias trabalho × 1 folga)</option>
+                    <option value="12x36">12x36 (12h trabalho × 36h descanso)</option>
+                    <option value="turnos">Turnos / Revezamento (2 ou 3 turnos)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="scaleEmployees">Quantidade de Funcionários:</label>
+                  <div class="calc-stepper">
+                    <button type="button" class="stepper-btn" id="scaleEmpMinus" aria-label="Diminuir equipe">-</button>
+                    <input type="number" id="scaleEmployees" min="1" max="200" value="6">
+                    <button type="button" class="stepper-btn" id="scaleEmpPlus" aria-label="Aumentar equipe">+</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="scaleMinSimultaneous">Mínimo Trabalhando por Turno/Dia:</label>
+                  <div class="calc-stepper">
+                    <button type="button" class="stepper-btn" id="scaleMinMinus" aria-label="Diminuir mínimo simultâneo">-</button>
+                    <input type="number" id="scaleMinSimultaneous" min="1" max="100" value="2">
+                    <button type="button" class="stepper-btn" id="scaleMinPlus" aria-label="Aumentar mínimo simultâneo">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group" id="scaleShiftsGroup" style="display: none;">
+                  <label for="scaleShiftCount">Quantidade de Turnos Diários:</label>
+                  <select id="scaleShiftCount">
+                    <option value="2" selected>2 turnos (Manhã e Tarde)</option>
+                    <option value="3">3 turnos (Manhã, Tarde e Noite)</option>
+                  </select>
+                </div>
+                <div class="form-group" id="scale24hGroup" style="display: none;">
+                  <label for="scaleIs24h">Cobertura do Plantão 12x36:</label>
+                  <select id="scaleIs24h">
+                    <option value="day" selected>Apenas 1 período de 12h (Diurno ou Noturno)</option>
+                    <option value="24h">Cobertura 24h (Diurno + Noturno)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Coluna 2: Horários e Dias de Folga / Funcionamento -->
+            <div class="scale-form-col">
+              <div class="scale-group-title">
+                <i data-lucide="clock"></i> <span>2. Horários e Dias de Funcionamento</span>
+              </div>
+
+              <div class="form-row scale-time-row">
+                <div class="form-group">
+                  <label for="scaleStart">Entrada (1º Turno):</label>
+                  <input type="time" id="scaleStart" value="08:00">
+                </div>
+                <div class="form-group">
+                  <label for="scaleEnd">Saída (1º Turno):</label>
+                  <input type="time" id="scaleEnd" value="16:20">
+                </div>
+                <div class="form-group">
+                  <label for="scaleBreak">Intervalo (Descanso):</label>
+                  <select id="scaleBreak">
+                    <option value="0">Sem intervalo</option>
+                    <option value="15">15 minutos</option>
+                    <option value="30">30 minutos</option>
+                    <option value="60" selected>1 hora (60 min)</option>
+                    <option value="90">1h30 (90 min)</option>
+                    <option value="120">2 horas (120 min)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="calc-label-row" style="margin-bottom: 0.35rem;">
+                  <label for="scaleOpenPreset">Dias de Funcionamento do Setor (desmarque os dias fechados):</label>
+                  <select id="scaleOpenPreset" class="scale-preset-select" aria-label="Atalho de dias de funcionamento">
+                    <option value="5">Seg a Sex</option>
+                    <option value="6" selected>Seg a Sáb</option>
+                    <option value="7">Seg a Dom (todos)</option>
+                    <option value="custom">Personalizado</option>
+                  </select>
+                </div>
+                <div class="scale-weekdays-bar" id="scaleWeekdayToggles" role="group" aria-label="Dias em que o setor funciona">
+                  <button type="button" class="day-toggle active" data-day="0" aria-pressed="true">Seg</button>
+                  <button type="button" class="day-toggle active" data-day="1" aria-pressed="true">Ter</button>
+                  <button type="button" class="day-toggle active" data-day="2" aria-pressed="true">Qua</button>
+                  <button type="button" class="day-toggle active" data-day="3" aria-pressed="true">Qui</button>
+                  <button type="button" class="day-toggle active" data-day="4" aria-pressed="true">Sex</button>
+                  <button type="button" class="day-toggle active" data-day="5" aria-pressed="true">Sáb</button>
+                  <button type="button" class="day-toggle" data-day="6" aria-pressed="false">Dom</button>
+                </div>
+                <p class="calc-field-note">
+                  Dias desmarcados ficam como <strong>folga fixa</strong> do setor. Na grade abaixo, você também pode clicar em qualquer dia de um funcionário para definir folgas específicas.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPIs e Alertas da Escala -->
+          <div id="scaleSummaryArea" class="scale-summary-area">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Grade Visual Gerada -->
+          <div class="scale-table-header">
+            <div>
+              <h3><i data-lucide="file-spreadsheet"></i> Grade da Escala</h3>
+              <p id="scaleGridSubtitle">Clique em qualquer célula da semana para fixar ou remover uma folga específica — a equipe se reorganiza automaticamente.</p>
+            </div>
+            <div class="scale-actions-bar">
+              <button type="button" id="scaleResetOffBtn" class="btn btn-sm btn-outline" style="display: none;">
+                <i data-lucide="refresh-cw"></i> <span>Reorganizar Automático</span>
+              </button>
+              <button type="button" id="scaleDownloadCsvBtn" class="btn btn-sm btn-outline">
+                <i data-lucide="download"></i> <span>Baixar Planilha (CSV)</span>
+              </button>
+              <button type="button" id="scalePrintBtn" class="btn btn-sm btn-outline">
+                <i data-lucide="printer"></i> <span>Imprimir / PDF</span>
+              </button>
+              <button type="button" id="scaleCopyBtn" class="btn btn-sm btn-primary">
+                <i data-lucide="copy"></i> <span>Copiar Escala</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="scale-table-wrap">
+            <table class="scale-table" id="scaleGridTable">
+              <!-- Populated by JS -->
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION: CONTATO PAJO -->
     <section class="section" id="contato">
       <div class="container">
@@ -733,6 +896,7 @@
             <li><a href="#treinamento">Central de Treinamentos</a></li>
             <li><a href="#portaria671">Portaria 671 MTE</a></li>
             <li><a href="#calculadora">Planos &amp; Calculadora</a></li>
+            <li><a href="#escalas">Planejador de Escalas</a></li>
             <li><a href="#contato">Contato</a></li>
           </ul>
         </div>
@@ -794,6 +958,6 @@
   </a>
 
   <!-- SCRIPTS -->
-  <script src="script.js?v=20261214-calculadora"></script>
+  <script src="script.js?v=20261214-escalas"></script>
 </body>
 </html>

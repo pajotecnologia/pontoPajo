@@ -1302,3 +1302,822 @@ if (document.readyState === "loading") {
 } else {
   initCalculator();
 }
+
+/* ==========================================================================
+   GERADOR DE ESCALAS DE TRABALHO (INDEPENDENTE)
+   ========================================================================== */
+const WEEK_DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
+const SCALE_DEFAULTS = {
+  "5x2": { preset: "5", openDaysMask: [true, true, true, true, true, false, false], start: "08:00", end: "17:48", breakMin: "60" },
+  "6x1": { preset: "6", openDaysMask: [true, true, true, true, true, true, false], start: "08:00", end: "16:20", breakMin: "60" },
+  "12x36": { preset: "7", openDaysMask: [true, true, true, true, true, true, true], start: "07:00", end: "19:00", breakMin: "60" },
+  "turnos": { preset: "6", openDaysMask: [true, true, true, true, true, true, false], start: "07:00", end: "15:20", breakMin: "60" }
+};
+
+const SCALE_LABELS = {
+  "5x2": "5x2 (5 dias × 2 folgas)",
+  "6x1": "6x1 (6 dias × 1 folga)",
+  "12x36": "12x36 (12h × 36h)",
+  "turnos": "Turnos / Revezamento"
+};
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function parseTimeToMinutes(timeStr) {
+  const parts = String(timeStr || "08:00").split(":");
+  const h = parseInt(parts[0], 10) || 0;
+  const m = parseInt(parts[1], 10) || 0;
+  return h * 60 + m;
+}
+
+function formatMinutesToClock(totalMin) {
+  const wrapped = ((totalMin % 1440) + 1440) % 1440;
+  const h = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function formatDurationHm(totalMin) {
+  const mins = Math.max(0, Math.round(totalMin));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, "0")}h${String(m).padStart(2, "0")}`;
+}
+
+/** Calcula minutos de sobreposição com a janela noturna urbana (22h00 às 05h00). */
+function calculateNightMinutes(startMin, grossMinutes) {
+  const endMin = startMin + grossMinutes;
+  const windows = [
+    [0, 300],
+    [1320, 1740],
+    [2760, 3180]
+  ];
+  return windows.reduce((sum, [wStart, wEnd]) => {
+    return sum + Math.max(0, Math.min(endMin, wEnd) - Math.max(startMin, wStart));
+  }, 0);
+}
+
+function buildShiftWindow(startMin, grossMinutes) {
+  const endMin = startMin + grossMinutes;
+  return {
+    startStr: formatMinutesToClock(startMin),
+    endStr: formatMinutesToClock(endMin),
+    label: `${formatMinutesToClock(startMin)}–${formatMinutesToClock(endMin)}`,
+    isNight: calculateNightMinutes(startMin, grossMinutes) > 0
+  };
+}
+
+/**
+ * Gera a escala semanal equilibrada respeitando dias fechados do setor
+ * e folgas específicas fixadas manualmente, reorganizando os colegas automaticamente.
+ */
+function buildSchedulePlan(cfg) {
+  const startMin = parseTimeToMinutes(cfg.start);
+  let endMin = parseTimeToMinutes(cfg.end);
+  if (endMin <= startMin) endMin += 1440;
+  const grossMinutes = endMin - startMin;
+  const breakMin = Math.min(cfg.breakMin, Math.max(0, grossMinutes - 30));
+  const netMinutes = Math.max(0, grossMinutes - breakMin);
+
+  const openMask = Array.isArray(cfg.openDaysMask) && cfg.openDaysMask.length === 7
+    ? cfg.openDaysMask.slice()
+    : WEEK_DAYS.map((_, idx) => idx < (cfg.openDays || 6));
+  const openDayIndices = WEEK_DAYS.map((_, idx) => idx).filter(idx => openMask[idx]);
+  if (openDayIndices.length === 0) {
+    openMask[0] = true;
+    openDayIndices.push(0);
+  }
+  const openDaySet = new Set(openDayIndices);
+  const openCount = openDayIndices.length;
+
+  const numShifts = cfg.scaleType === "turnos"
+    ? cfg.shiftCount
+    : (cfg.scaleType === "12x36" && cfg.is24h ? 2 : 1);
+  const baseShift = buildShiftWindow(startMin, grossMinutes);
+
+  const shifts = [baseShift];
+  if (cfg.scaleType === "12x36" && cfg.is24h) {
+    shifts.push(buildShiftWindow(startMin + grossMinutes, grossMinutes));
+  } else if (cfg.scaleType === "turnos") {
+    for (let s = 1; s < numShifts; s++) {
+      shifts.push(buildShiftWindow(startMin + s * grossMinutes, grossMinutes));
+    }
+  }
+
+  // Equipe mínima ideal e carga semanal
+  let neededEmployees = cfg.minSimultaneous;
+  let weeklyNetMinutes = 0;
+  let workDaysPerEmp = openCount;
+  let offsInsideOpen = 0;
+
+  if (cfg.scaleType === "5x2") {
+    workDaysPerEmp = Math.min(5, openCount);
+    offsInsideOpen = Math.max(0, openCount - workDaysPerEmp);
+    neededEmployees = openCount <= 5
+      ? cfg.minSimultaneous
+      : Math.ceil((cfg.minSimultaneous * openCount) / workDaysPerEmp);
+    weeklyNetMinutes = netMinutes * workDaysPerEmp;
+  } else if (cfg.scaleType === "6x1") {
+    workDaysPerEmp = Math.min(6, openCount);
+    offsInsideOpen = Math.max(0, openCount - workDaysPerEmp);
+    neededEmployees = Math.ceil((cfg.minSimultaneous * openCount) / workDaysPerEmp);
+    weeklyNetMinutes = netMinutes * workDaysPerEmp;
+  } else if (cfg.scaleType === "12x36") {
+    neededEmployees = cfg.minSimultaneous * (cfg.is24h ? 4 : 2);
+    weeklyNetMinutes = netMinutes * 3.5;
+  } else {
+    workDaysPerEmp = Math.min(6, openCount);
+    offsInsideOpen = Math.max(0, openCount - workDaysPerEmp);
+    neededEmployees = Math.ceil((cfg.minSimultaneous * numShifts * openCount) / workDaysPerEmp);
+    weeklyNetMinutes = netMinutes * workDaysPerEmp;
+  }
+
+  const manualOffDays = cfg.manualOffDays || {};
+  const manual12x36Overrides = cfg.manual12x36Overrides || {};
+  const manualNames = cfg.manualNames || {};
+
+  const rows = [];
+  const dayCounts = [0, 0, 0, 0, 0, 0, 0];
+  let hasConsecutive12x36 = false;
+  let manualPinCount = 0;
+
+  function addRow(rowKey, defaultName, role, count, daysCells, shiftIndex) {
+    const displayName = manualNames[rowKey] ? manualNames[rowKey] : defaultName;
+    rows.push({
+      rowKey,
+      name: displayName,
+      editableName: count === 1,
+      role,
+      count,
+      shiftIndex,
+      daysCells
+    });
+    daysCells.forEach((cell, idx) => {
+      if (!cell.isOff) dayCounts[idx] += count;
+    });
+  }
+
+  if (cfg.scaleType === "12x36") {
+    const teams = cfg.is24h
+      ? [
+          { key: "t12_a", label: "Turma A (Dia • Ímpar)", shift: shifts[0], odd: true },
+          { key: "t12_b", label: "Turma B (Dia • Par)", shift: shifts[0], odd: false },
+          { key: "t12_c", label: "Turma C (Noite • Ímpar)", shift: shifts[1], odd: true },
+          { key: "t12_d", label: "Turma D (Noite • Par)", shift: shifts[1], odd: false }
+        ]
+      : [
+          { key: "t12_a", label: "Turma A (Dias Ímpares)", shift: shifts[0], odd: true },
+          { key: "t12_b", label: "Turma B (Dias Pares)", shift: shifts[0], odd: false }
+        ];
+
+    const baseCount = Math.floor(cfg.employees / teams.length);
+    let rem = cfg.employees % teams.length;
+
+    teams.forEach((team, tIdx) => {
+      const qty = baseCount + (rem > 0 ? 1 : 0);
+      if (rem > 0) rem--;
+      const overrides = manual12x36Overrides[team.key] || {};
+
+      const cells = WEEK_DAYS.map((_, dIdx) => {
+        if (!openDaySet.has(dIdx)) {
+          return { text: "FECHADO", isOff: true, isClosed: true, isPinned: false, isNight: false };
+        }
+        const defaultWorks = team.odd ? (dIdx % 2 === 0) : (dIdx % 2 === 1);
+        const hasOverride = Object.prototype.hasOwnProperty.call(overrides, dIdx);
+        const works = hasOverride ? Boolean(overrides[dIdx]) : defaultWorks;
+        if (hasOverride) manualPinCount++;
+        return works
+          ? { text: team.shift.label, isOff: false, isClosed: false, isPinned: hasOverride, isNight: team.shift.isNight }
+          : { text: hasOverride ? "FOLGA (fixa)" : "FOLGA", isOff: true, isClosed: false, isPinned: hasOverride, isNight: false };
+      });
+
+      for (let d = 0; d < 6; d++) {
+        if (!cells[d].isOff && !cells[d + 1].isOff) {
+          hasConsecutive12x36 = true;
+        }
+      }
+
+      if (qty > 0) {
+        addRow(team.key, team.label, `${qty} colab.`, qty, cells, tIdx % shifts.length);
+      }
+    });
+  } else {
+    // Montar lista base de unidades (individuais até 15, agrupadas acima de 15)
+    const unitList = [];
+    if (cfg.employees <= 15) {
+      for (let i = 0; i < cfg.employees; i++) {
+        const shiftIdx = i % shifts.length;
+        const shift = shifts[shiftIdx];
+        const tag = shifts.length > 1 ? `Turno ${shiftIdx + 1}` : cfg.scaleType;
+        unitList.push({
+          rowKey: `emp_${i}`,
+          defaultName: `Colaborador ${String(i + 1).padStart(2, "0")}`,
+          role: tag,
+          count: 1,
+          shiftIndex: shiftIdx,
+          shift
+        });
+      }
+    } else {
+      shifts.forEach((shift, sIdx) => {
+        const shiftTotal = Math.floor(cfg.employees / shifts.length) + (sIdx < (cfg.employees % shifts.length) ? 1 : 0);
+        if (shiftTotal === 0) return;
+        const groups = offsInsideOpen > 0 ? Math.min(shiftTotal, openCount) : 1;
+        const gBase = Math.floor(shiftTotal / groups);
+        let gRem = shiftTotal % groups;
+        for (let g = 0; g < groups; g++) {
+          const qty = gBase + (gRem > 0 ? 1 : 0);
+          if (gRem > 0) gRem--;
+          const defaultName = groups === 1
+            ? (shifts.length > 1 ? `Equipe Turno ${sIdx + 1}` : "Equipe Única")
+            : (shifts.length > 1 ? `Turno ${sIdx + 1} • Grupo ${g + 1}` : `Grupo ${g + 1}`);
+          unitList.push({
+            rowKey: `grp_${sIdx}_${g}`,
+            defaultName,
+            role: `${qty} colab.`,
+            count: qty,
+            shiftIndex: sIdx,
+            shift
+          });
+        }
+      });
+    }
+
+    // Reorganização balanceada por turno: primeiro aloca folgas fixadas manualmente, depois equilibra o restante
+    const offLoad = [0, 0, 0, 0, 0, 0, 0];
+    // Preferência natural de folga quando cargas estiverem empatadas (Dom -> Sáb -> demais dias)
+    const tiePreference = [6, 5, 4, 3, 2, 1, 0];
+    const assignedOffSets = new Map();
+
+    // Passo 1: unidades com folga manual definida pelo usuário
+    unitList.forEach(unit => {
+      const pinned = (manualOffDays[unit.rowKey] || []).filter(d => openDaySet.has(d));
+      if (pinned.length === 0) return;
+
+      const offSet = new Set(pinned);
+      manualPinCount += pinned.length;
+
+      // Se faltam folgas para cumprir o modelo (ex: 5x2 em 7 dias com só 1 dia fixado), completa no dia de menor carga de folgas
+      while (offSet.size < offsInsideOpen) {
+        const candidates = openDayIndices.filter(d => !offSet.has(d));
+        if (candidates.length === 0) break;
+        candidates.sort((a, b) => (offLoad[a] - offLoad[b]) || (tiePreference.indexOf(a) - tiePreference.indexOf(b)));
+        offSet.add(candidates[0]);
+      }
+
+      offSet.forEach(d => {
+        offLoad[d] += unit.count;
+      });
+      assignedOffSets.set(unit.rowKey, { offSet, pinnedSet: new Set(pinned) });
+    });
+
+    // Passo 2: unidades sem folga manual são distribuídas automaticamente nos dias com mais gente disponível
+    unitList.forEach(unit => {
+      if (assignedOffSets.has(unit.rowKey)) return;
+      const offSet = new Set();
+
+      for (let k = 0; k < offsInsideOpen; k++) {
+        const candidates = openDayIndices.filter(d => !offSet.has(d));
+        if (candidates.length === 0) break;
+        candidates.sort((a, b) => (offLoad[a] - offLoad[b]) || (tiePreference.indexOf(a) - tiePreference.indexOf(b)));
+        const chosen = candidates[0];
+        offSet.add(chosen);
+        offLoad[chosen] += unit.count;
+      }
+
+      assignedOffSets.set(unit.rowKey, { offSet, pinnedSet: new Set() });
+    });
+
+    unitList.forEach(unit => {
+      const info = assignedOffSets.get(unit.rowKey);
+      const cells = WEEK_DAYS.map((_, dIdx) => {
+        if (!openDaySet.has(dIdx)) {
+          return { text: "FECHADO", isOff: true, isClosed: true, isPinned: false, isNight: false };
+        }
+        if (info.offSet.has(dIdx)) {
+          const isPinned = info.pinnedSet.has(dIdx);
+          return {
+            text: isPinned ? "FOLGA (fixa)" : "FOLGA",
+            isOff: true,
+            isClosed: false,
+            isPinned,
+            isNight: false
+          };
+        }
+        return {
+          text: unit.shift.label,
+          isOff: false,
+          isClosed: false,
+          isPinned: false,
+          isNight: unit.shift.isNight
+        };
+      });
+      addRow(unit.rowKey, unit.defaultName, unit.role, unit.count, cells, unit.shiftIndex);
+    });
+  }
+
+  // Verificar cobertura diária em cada dia aberto
+  const requiredPerOpenDay = cfg.scaleType === "turnos"
+    ? cfg.minSimultaneous * numShifts
+    : (cfg.scaleType === "12x36" && cfg.is24h ? cfg.minSimultaneous * 2 : cfg.minSimultaneous);
+
+  const understaffedDays = openDayIndices.filter(dIdx => dayCounts[dIdx] < requiredPerOpenDay);
+  const allOpenDaysCovered = understaffedDays.length === 0;
+  const hasCoverage = cfg.employees >= neededEmployees && allOpenDaysCovered;
+
+  // Alertas operacionais e trabalhistas
+  const alerts = [];
+  if (cfg.employees < neededEmployees) {
+    const missing = neededEmployees - cfg.employees;
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Equipe abaixo do ideal:</strong> para manter ${cfg.minSimultaneous} pessoa(s) simultânea(s) nesse formato, são necessários pelo menos <strong>${neededEmployees} funcionários</strong> (faltam ${missing}).`
+    });
+  } else if (!allOpenDaysCovered) {
+    const dayLabels = understaffedDays.map(d => `${WEEK_DAYS[d]} (${dayCounts[d]}/${requiredPerOpenDay})`).join(", ");
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Conflito de folgas na cobertura:</strong> nos dias <strong>${dayLabels}</strong>, a quantidade escalada ficou abaixo do mínimo de ${requiredPerOpenDay} pessoa(s) no dia. Ajuste uma folga clicando na grade ou clique em <em>Reorganizar Automático</em>.`
+    });
+  } else {
+    const reserve = cfg.employees - neededEmployees;
+    alerts.push({
+      type: "ok",
+      icon: "check-circle-2",
+      text: `<strong>Cobertura atendida em todos os dias de funcionamento:</strong> ${cfg.employees} funcionário(s) garantem o mínimo de ${cfg.minSimultaneous} simultâneo(s) por ${numShifts > 1 ? "turno" : "dia"}${reserve > 0 ? ` (com margem de ${reserve} pessoa(s) para férias/ausências)` : ""}.`
+    });
+  }
+
+  if (hasConsecutive12x36) {
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Atenção 12x36:</strong> há dias consecutivos de trabalho na grade manual, o que reduz o intervalo mínimo de 36 horas de descanso.`
+    });
+  }
+
+  if (netMinutes > 360 && breakMin < 60) {
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Intervalo CLT:</strong> jornadas acima de 6h/dia exigem intervalo mínimo de <strong>1 hora</strong> (ou 30 min mediante acordo/convenção coletiva).`
+    });
+  } else if (netMinutes > 240 && netMinutes <= 360 && breakMin < 15) {
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Intervalo CLT:</strong> jornadas entre 4h e 6h/dia exigem intervalo mínimo de <strong>15 minutos</strong>.`
+    });
+  }
+
+  if (cfg.scaleType !== "12x36" && weeklyNetMinutes > 2640) {
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Carga semanal acima de 44h:</strong> a configuração atual soma <strong>${formatDurationHm(weeklyNetMinutes)}/semana</strong> por colaborador.`
+    });
+  }
+
+  if (shifts.some(s => s.isNight)) {
+    alerts.push({
+      type: "info",
+      icon: "info",
+      text: `<strong>Horário noturno (22h às 05h):</strong> este turno envolve período noturno (aplica-se adicional noturno e hora noturna reduzida de 52m30s).`
+    });
+  }
+
+  if (openDaySet.has(6) && cfg.scaleType !== "12x36") {
+    alerts.push({
+      type: "info",
+      icon: "info",
+      text: `<strong>Funcionamento aos domingos:</strong> observe o rodízio de folga dominical conforme a CLT e a convenção coletiva da categoria.`
+    });
+  }
+
+  return {
+    shifts,
+    grossMinutes,
+    netMinutes,
+    breakMin,
+    openMask,
+    openDayIndices,
+    openCount,
+    numShifts,
+    workDaysPerEmp,
+    offsInsideOpen,
+    neededEmployees,
+    requiredPerOpenDay,
+    understaffedDays,
+    hasCoverage,
+    weeklyNetMinutes,
+    rows,
+    dayCounts,
+    manualPinCount,
+    alerts
+  };
+}
+
+let scaleOpenDaysMask = [true, true, true, true, true, true, false];
+let scaleManualOffDays = {};
+let scaleManual12x36Overrides = {};
+let scaleManualNames = {};
+let lastScaleState = null;
+let lastScalePlan = null;
+let lastScaleSummary = "";
+
+function readScaleState() {
+  return {
+    sector: (document.getElementById("scaleSector")?.value || "Operação").trim() || "Operação",
+    scaleType: document.getElementById("scaleType")?.value || "6x1",
+    employees: Math.max(1, parseInt(document.getElementById("scaleEmployees")?.value, 10) || 1),
+    minSimultaneous: Math.max(1, parseInt(document.getElementById("scaleMinSimultaneous")?.value, 10) || 1),
+    openDaysMask: scaleOpenDaysMask.slice(),
+    shiftCount: parseInt(document.getElementById("scaleShiftCount")?.value, 10) || 2,
+    is24h: (document.getElementById("scaleIs24h")?.value || "day") === "24h",
+    start: document.getElementById("scaleStart")?.value || "08:00",
+    end: document.getElementById("scaleEnd")?.value || "16:20",
+    breakMin: parseInt(document.getElementById("scaleBreak")?.value, 10) || 0,
+    manualOffDays: scaleManualOffDays,
+    manual12x36Overrides: scaleManual12x36Overrides,
+    manualNames: scaleManualNames
+  };
+}
+
+function syncWeekdayUI() {
+  const buttons = document.querySelectorAll("#scaleWeekdayToggles .day-toggle");
+  buttons.forEach(btn => {
+    const d = parseInt(btn.getAttribute("data-day"), 10);
+    const active = Boolean(scaleOpenDaysMask[d]);
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+
+  const presetEl = document.getElementById("scaleOpenPreset");
+  if (presetEl) {
+    const key = scaleOpenDaysMask.map(v => (v ? "1" : "0")).join("");
+    if (key === "1111100") presetEl.value = "5";
+    else if (key === "1111110") presetEl.value = "6";
+    else if (key === "1111111") presetEl.value = "7";
+    else presetEl.value = "custom";
+  }
+}
+
+function toggleCellDayOff(rowKey, dayIdx) {
+  if (!lastScaleState || !lastScalePlan) return;
+  if (!scaleOpenDaysMask[dayIdx]) return;
+
+  if (lastScaleState.scaleType === "12x36") {
+    const row = lastScalePlan.rows.find(r => r.rowKey === rowKey);
+    if (!row) return;
+    const currentlyOff = row.daysCells[dayIdx].isOff;
+    if (!scaleManual12x36Overrides[rowKey]) scaleManual12x36Overrides[rowKey] = {};
+    scaleManual12x36Overrides[rowKey][dayIdx] = currentlyOff;
+    renderScalePlanner();
+    return;
+  }
+
+  const currentList = (scaleManualOffDays[rowKey] || []).slice();
+  const pos = currentList.indexOf(dayIdx);
+  if (pos !== -1) {
+    currentList.splice(pos, 1);
+  } else {
+    currentList.push(dayIdx);
+    const maxPins = lastScalePlan.offsInsideOpen > 0 ? lastScalePlan.offsInsideOpen : 1;
+    while (currentList.length > maxPins) {
+      currentList.shift();
+    }
+  }
+
+  if (currentList.length === 0) {
+    delete scaleManualOffDays[rowKey];
+  } else {
+    scaleManualOffDays[rowKey] = currentList;
+  }
+  renderScalePlanner();
+}
+
+function renderScalePlanner() {
+  const scaleTypeEl = document.getElementById("scaleType");
+  if (!scaleTypeEl) return;
+
+  syncWeekdayUI();
+  const cfg = readScaleState();
+
+  const shiftsGroup = document.getElementById("scaleShiftsGroup");
+  const group24h = document.getElementById("scale24hGroup");
+  if (shiftsGroup) shiftsGroup.style.display = cfg.scaleType === "turnos" ? "flex" : "none";
+  if (group24h) group24h.style.display = cfg.scaleType === "12x36" ? "flex" : "none";
+
+  const plan = buildSchedulePlan(cfg);
+  lastScaleState = cfg;
+  lastScalePlan = plan;
+
+  const resetBtn = document.getElementById("scaleResetOffBtn");
+  if (resetBtn) {
+    resetBtn.style.display = plan.manualPinCount > 0 ? "inline-flex" : "none";
+  }
+
+  const summaryArea = document.getElementById("scaleSummaryArea");
+  if (summaryArea) {
+    const weeklyLabel = cfg.scaleType === "12x36" ? "~38h30 a 42h/sem" : `${formatDurationHm(plan.weeklyNetMinutes)}/sem`;
+    summaryArea.innerHTML = `
+      <div class="scale-kpis-row">
+        <div class="scale-kpi-card">
+          <span class="calc-kpi-label">Jornada Diária Líquida</span>
+          <div class="calc-kpi-val">${formatDurationHm(plan.netMinutes)}</div>
+          <span class="calc-kpi-sub">Intervalo de ${cfg.breakMin} min</span>
+        </div>
+        <div class="scale-kpi-card">
+          <span class="calc-kpi-label">Carga Semanal Média</span>
+          <div class="calc-kpi-val">${weeklyLabel}</div>
+          <span class="calc-kpi-sub">${SCALE_LABELS[cfg.scaleType] || cfg.scaleType}</span>
+        </div>
+        <div class="scale-kpi-card">
+          <span class="calc-kpi-label">Equipe Mínima Ideal</span>
+          <div class="calc-kpi-val">${plan.neededEmployees} colab.</div>
+          <span class="calc-kpi-sub">Para ${cfg.minSimultaneous} simultâneo(s)</span>
+        </div>
+        <div class="scale-kpi-card ${plan.hasCoverage ? "ok" : "warn"}">
+          <span class="calc-kpi-label">Status da Cobertura</span>
+          <div class="calc-kpi-val">${plan.hasCoverage ? "Equilibrada" : (cfg.employees < plan.neededEmployees ? `Faltam ${plan.neededEmployees - cfg.employees}` : "Ajustar folgas")}</div>
+          <span class="calc-kpi-sub">${cfg.employees} disponíveis • ${plan.openCount} dias/sem</span>
+        </div>
+      </div>
+      <div class="scale-alerts-stack">
+        ${plan.alerts.map(a => `
+          <div class="scale-alert ${a.type}">
+            <i data-lucide="${a.icon}"></i>
+            <div>${a.text}</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  const gridSub = document.getElementById("scaleGridSubtitle");
+  if (gridSub) {
+    const shiftText = plan.shifts.map((s, idx) =>
+      plan.shifts.length > 1 ? `T${idx + 1}: ${s.label}` : `Horário: ${s.label}`
+    ).join(" • ");
+    gridSub.textContent = `${cfg.sector} • ${shiftText} • Clique em qualquer dia da semana para fixar/remover folga específica`;
+  }
+
+  const tableEl = document.getElementById("scaleGridTable");
+  if (tableEl) {
+    const headHtml = `
+      <thead>
+        <tr>
+          <th>Colaborador / Turma</th>
+          <th>Grupo</th>
+          ${WEEK_DAYS.map((d, idx) => `<th>${d}${plan.openMask[idx] ? "" : "<br><small>(Fechado)</small>"}</th>`).join("")}
+        </tr>
+      </thead>
+    `;
+    const bodyHtml = `
+      <tbody>
+        ${plan.rows.map(r => `
+          <tr>
+            <td>${r.editableName
+              ? `<input type="text" class="scale-name-input" data-row-key="${escapeHtml(r.rowKey)}" value="${escapeHtml(r.name)}" aria-label="Nome do colaborador">`
+              : escapeHtml(r.name)
+            }</td>
+            <td>${escapeHtml(r.role)}</td>
+            ${r.daysCells.map((c, dIdx) => {
+              const cls = [
+                c.isOff ? "off" : "",
+                c.isNight ? "night" : "",
+                c.isPinned ? "pinned" : "",
+                c.isClosed ? "closed" : ""
+              ].filter(Boolean).join(" ");
+              const actionTitle = c.isClosed
+                ? "Setor fechado neste dia"
+                : (c.isOff ? "Clique para remover folga fixa / alternar" : "Clique para fixar folga neste dia");
+              return `<td>
+                <button type="button" class="shift-cell-btn" data-row-key="${escapeHtml(r.rowKey)}" data-day-idx="${dIdx}" ${c.isClosed ? "disabled" : ""} title="${actionTitle}">
+                  <span class="shift-pill ${cls}">${c.text}</span>
+                </button>
+              </td>`;
+            }).join("")}
+          </tr>
+        `).join("")}
+      </tbody>
+    `;
+    const footHtml = `
+      <tfoot>
+        <tr>
+          <td colspan="2">Escalados no dia</td>
+          ${plan.dayCounts.map((cnt, dIdx) => {
+            const isWarn = plan.openMask[dIdx] && cnt < plan.requiredPerOpenDay;
+            return `<td class="${isWarn ? "scale-foot-warn" : ""}">${plan.openMask[dIdx] ? `${cnt} colab.` : "Fechado"}</td>`;
+          }).join("")}
+        </tr>
+      </tfoot>
+    `;
+    tableEl.innerHTML = headHtml + bodyHtml + footHtml;
+  }
+
+  // Montar resumo de texto limpo para copiar
+  const shiftLines = plan.shifts.map((s, idx) =>
+    plan.shifts.length > 1 ? `  - Turno ${idx + 1}: ${s.label}` : `  - Horário: ${s.label}`
+  ).join("\n");
+  const rowLines = plan.rows.map(r =>
+    `${r.name} (${r.role}): ` + r.daysCells.map((c, i) => `${WEEK_DAYS[i]}=${c.text}`).join(" | ")
+  ).join("\n");
+
+  lastScaleSummary = `ESCALA DE TRABALHO — ${cfg.sector}\n` +
+    `Modelo: ${SCALE_LABELS[cfg.scaleType]} | Equipe: ${cfg.employees} funcionários (mín. simultâneo: ${cfg.minSimultaneous})\n` +
+    `Horários:\n${shiftLines}\n` +
+    `Intervalo: ${cfg.breakMin} min | Jornada líquida: ${formatDurationHm(plan.netMinutes)}/dia\n\n` +
+    rowLines;
+
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function exportScaleCsv() {
+  if (!lastScaleState || !lastScalePlan) return;
+  const sep = ";";
+  const lines = [
+    ["Setor", lastScaleState.sector, "Modelo", SCALE_LABELS[lastScaleState.scaleType]].join(sep),
+    ["Funcionarios", lastScaleState.employees, "Minimo Simultaneo", lastScaleState.minSimultaneous].join(sep),
+    ["Intervalo (min)", lastScaleState.breakMin, "Jornada Liquida", formatDurationHm(lastScalePlan.netMinutes)].join(sep),
+    "",
+    ["Colaborador / Turma", "Grupo", ...WEEK_DAYS].join(sep)
+  ];
+
+  lastScalePlan.rows.forEach(r => {
+    lines.push([r.name, r.role, ...r.daysCells.map(c => c.text)].join(sep));
+  });
+  lines.push(["Escalados no dia", "", ...lastScalePlan.dayCounts].join(sep));
+
+  const csvContent = "\uFEFF" + lines.join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const slug = lastScaleState.sector.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "equipe";
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `escala-${slug}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  showToastNotification("Planilha da escala baixada em CSV!");
+}
+
+function initScalePlanner() {
+  const scaleTypeEl = document.getElementById("scaleType");
+  if (!scaleTypeEl) return;
+
+  const empEl = document.getElementById("scaleEmployees");
+  const minEl = document.getElementById("scaleMinSimultaneous");
+  const presetEl = document.getElementById("scaleOpenPreset");
+  const tableEl = document.getElementById("scaleGridTable");
+
+  // Ao trocar modelo de escala, aplica padrões e limpa folgas manuais incompatíveis
+  scaleTypeEl.addEventListener("change", () => {
+    const def = SCALE_DEFAULTS[scaleTypeEl.value];
+    if (def) {
+      scaleOpenDaysMask = def.openDaysMask.slice();
+      const startEl = document.getElementById("scaleStart");
+      const endEl = document.getElementById("scaleEnd");
+      const breakEl = document.getElementById("scaleBreak");
+      if (startEl) startEl.value = def.start;
+      if (endEl) endEl.value = def.end;
+      if (breakEl) breakEl.value = def.breakMin;
+    }
+    scaleManualOffDays = {};
+    scaleManual12x36Overrides = {};
+    renderScalePlanner();
+  });
+
+  // Preset de dias de funcionamento
+  if (presetEl) {
+    presetEl.addEventListener("change", () => {
+      if (presetEl.value === "5") scaleOpenDaysMask = [true, true, true, true, true, false, false];
+      else if (presetEl.value === "6") scaleOpenDaysMask = [true, true, true, true, true, true, false];
+      else if (presetEl.value === "7") scaleOpenDaysMask = [true, true, true, true, true, true, true];
+      renderScalePlanner();
+    });
+  }
+
+  // Botões de dias específicos de funcionamento/folga fixa do setor
+  document.querySelectorAll("#scaleWeekdayToggles .day-toggle").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const dayIdx = parseInt(btn.getAttribute("data-day"), 10);
+      if (isNaN(dayIdx)) return;
+      const openTotal = scaleOpenDaysMask.filter(Boolean).length;
+      if (scaleOpenDaysMask[dayIdx] && openTotal <= 1) {
+        showToastNotification("Mantenha pelo menos 1 dia de funcionamento no setor.");
+        return;
+      }
+      scaleOpenDaysMask[dayIdx] = !scaleOpenDaysMask[dayIdx];
+      renderScalePlanner();
+    });
+  });
+
+  const watchedIds = [
+    "scaleSector", "scaleEmployees", "scaleMinSimultaneous",
+    "scaleShiftCount", "scaleIs24h", "scaleStart", "scaleEnd", "scaleBreak"
+  ];
+  watchedIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", renderScalePlanner);
+    el.addEventListener("change", renderScalePlanner);
+  });
+
+  // Delegação de clique e edição de nome diretamente na grade
+  if (tableEl) {
+    tableEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".shift-cell-btn");
+      if (!btn || btn.disabled) return;
+      const rowKey = btn.getAttribute("data-row-key");
+      const dayIdx = parseInt(btn.getAttribute("data-day-idx"), 10);
+      if (rowKey && !isNaN(dayIdx)) {
+        toggleCellDayOff(rowKey, dayIdx);
+      }
+    });
+
+    tableEl.addEventListener("input", (e) => {
+      const input = e.target.closest(".scale-name-input");
+      if (!input) return;
+      const rowKey = input.getAttribute("data-row-key");
+      if (rowKey) {
+        const val = input.value;
+        if (val.trim()) scaleManualNames[rowKey] = val;
+        else delete scaleManualNames[rowKey];
+      }
+    });
+
+    tableEl.addEventListener("blur", (e) => {
+      if (e.target.closest(".scale-name-input")) {
+        renderScalePlanner();
+      }
+    }, true);
+  }
+
+  // Steppers
+  document.getElementById("scaleEmpMinus")?.addEventListener("click", () => {
+    if (!empEl) return;
+    empEl.value = String(Math.max(1, (parseInt(empEl.value, 10) || 1) - 1));
+    renderScalePlanner();
+  });
+  document.getElementById("scaleEmpPlus")?.addEventListener("click", () => {
+    if (!empEl) return;
+    empEl.value = String((parseInt(empEl.value, 10) || 0) + 1);
+    renderScalePlanner();
+  });
+  document.getElementById("scaleMinMinus")?.addEventListener("click", () => {
+    if (!minEl) return;
+    minEl.value = String(Math.max(1, (parseInt(minEl.value, 10) || 1) - 1));
+    renderScalePlanner();
+  });
+  document.getElementById("scaleMinPlus")?.addEventListener("click", () => {
+    if (!minEl) return;
+    minEl.value = String((parseInt(minEl.value, 10) || 0) + 1);
+    renderScalePlanner();
+  });
+
+  // Botões de ação
+  document.getElementById("scaleResetOffBtn")?.addEventListener("click", () => {
+    scaleManualOffDays = {};
+    scaleManual12x36Overrides = {};
+    renderScalePlanner();
+    showToastNotification("Escala reorganizada automaticamente!");
+  });
+
+  document.getElementById("scaleDownloadCsvBtn")?.addEventListener("click", exportScaleCsv);
+
+  document.getElementById("scalePrintBtn")?.addEventListener("click", () => {
+    document.body.classList.add("printing-scale");
+    window.print();
+    setTimeout(() => document.body.classList.remove("printing-scale"), 500);
+  });
+
+  document.getElementById("scaleCopyBtn")?.addEventListener("click", async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(lastScaleSummary);
+      }
+      showToastNotification("Escala copiada para a área de transferência!");
+    } catch (e) {
+      showToastNotification("Use Baixar Planilha (CSV) ou Imprimir para exportar.");
+    }
+  });
+
+  renderScalePlanner();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initScalePlanner);
+} else {
+  initScalePlanner();
+}
