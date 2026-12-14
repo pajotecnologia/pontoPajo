@@ -2070,6 +2070,7 @@ button, input, select, textarea {
 
 .scale-form-col input[type="text"],
 .scale-form-col input[type="time"],
+.scale-form-col input[type="number"],
 .scale-form-col select {
   width: 100%;
   background: var(--bg-input);
@@ -2081,6 +2082,18 @@ button, input, select, textarea {
   font-size: 0.9rem;
   font-weight: 600;
   transition: var(--transition);
+}
+
+.scale-break-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+  margin-top: 0.35rem;
+}
+
+.scale-break-pills .q-pill {
+  padding: 0.2rem 0.48rem;
+  font-size: 0.7rem;
 }
 
 .scale-form-col input:focus,

@@ -1665,6 +1665,14 @@ function buildSchedulePlan(cfg) {
     });
   }
 
+  if (cfg.breakMin > breakMin) {
+    alerts.push({
+      type: "warn",
+      icon: "alert-circle",
+      text: `<strong>Intervalo ajustado:</strong> o intervalo informado (${cfg.breakMin} min) excede a duração disponível do turno; considerando <strong>${breakMin} min</strong> no cálculo.`
+    });
+  }
+
   if (netMinutes > 360 && breakMin < 60) {
     alerts.push({
       type: "warn",
@@ -1745,7 +1753,7 @@ function readScaleState() {
     is24h: (document.getElementById("scaleIs24h")?.value || "day") === "24h",
     start: document.getElementById("scaleStart")?.value || "08:00",
     end: document.getElementById("scaleEnd")?.value || "16:20",
-    breakMin: parseInt(document.getElementById("scaleBreak")?.value, 10) || 0,
+    breakMin: Math.max(0, parseInt(document.getElementById("scaleBreak")?.value, 10) || 0),
     manualOffDays: scaleManualOffDays,
     manual12x36Overrides: scaleManual12x36Overrides,
     manualNames: scaleManualNames
@@ -1805,12 +1813,38 @@ function toggleCellDayOff(rowKey, dayIdx) {
   renderScalePlanner();
 }
 
+function buildScaleSummaryText(cfg, plan) {
+  const shiftLines = plan.shifts.map((s, idx) =>
+    plan.shifts.length > 1 ? `  - Turno ${idx + 1}: ${s.label}` : `  - Horário: ${s.label}`
+  ).join("\n");
+  const rowLines = plan.rows.map(r => {
+    const displayName = (cfg.manualNames && cfg.manualNames[r.rowKey]) ? cfg.manualNames[r.rowKey] : r.name;
+    return `${displayName} (${r.role}): ` + r.daysCells.map((c, i) => `${WEEK_DAYS[i]}=${c.text}`).join(" | ");
+  }).join("\n");
+
+  return `ESCALA DE TRABALHO — ${cfg.sector}\n` +
+    `Modelo: ${SCALE_LABELS[cfg.scaleType]} | Equipe: ${cfg.employees} funcionários (mín. simultâneo: ${cfg.minSimultaneous})\n` +
+    `Horários:\n${shiftLines}\n` +
+    `Intervalo: ${plan.breakMin} min | Jornada líquida: ${formatDurationHm(plan.netMinutes)}/dia\n\n` +
+    rowLines;
+}
+
+function csvCell(value) {
+  const str = String(value == null ? "" : value);
+  return /[;"\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
 function renderScalePlanner() {
   const scaleTypeEl = document.getElementById("scaleType");
   if (!scaleTypeEl) return;
 
   syncWeekdayUI();
   const cfg = readScaleState();
+
+  document.querySelectorAll("#scaleBreakQuickPills .q-pill").forEach(pill => {
+    const val = parseInt(pill.getAttribute("data-break"), 10);
+    pill.classList.toggle("active", val === cfg.breakMin);
+  });
 
   const shiftsGroup = document.getElementById("scaleShiftsGroup");
   const group24h = document.getElementById("scale24hGroup");
@@ -1829,12 +1863,15 @@ function renderScalePlanner() {
   const summaryArea = document.getElementById("scaleSummaryArea");
   if (summaryArea) {
     const weeklyLabel = cfg.scaleType === "12x36" ? "~38h30 a 42h/sem" : `${formatDurationHm(plan.weeklyNetMinutes)}/sem`;
+    const breakSub = plan.breakMin >= 60
+      ? `Intervalo de ${plan.breakMin} min (${formatDurationHm(plan.breakMin)})`
+      : `Intervalo de ${plan.breakMin} min`;
     summaryArea.innerHTML = `
       <div class="scale-kpis-row">
         <div class="scale-kpi-card">
           <span class="calc-kpi-label">Jornada Diária Líquida</span>
           <div class="calc-kpi-val">${formatDurationHm(plan.netMinutes)}</div>
-          <span class="calc-kpi-sub">Intervalo de ${cfg.breakMin} min</span>
+          <span class="calc-kpi-sub">${breakSub}</span>
         </div>
         <div class="scale-kpi-card">
           <span class="calc-kpi-label">Carga Semanal Média</span>
@@ -1925,19 +1962,7 @@ function renderScalePlanner() {
     tableEl.innerHTML = headHtml + bodyHtml + footHtml;
   }
 
-  // Montar resumo de texto limpo para copiar
-  const shiftLines = plan.shifts.map((s, idx) =>
-    plan.shifts.length > 1 ? `  - Turno ${idx + 1}: ${s.label}` : `  - Horário: ${s.label}`
-  ).join("\n");
-  const rowLines = plan.rows.map(r =>
-    `${r.name} (${r.role}): ` + r.daysCells.map((c, i) => `${WEEK_DAYS[i]}=${c.text}`).join(" | ")
-  ).join("\n");
-
-  lastScaleSummary = `ESCALA DE TRABALHO — ${cfg.sector}\n` +
-    `Modelo: ${SCALE_LABELS[cfg.scaleType]} | Equipe: ${cfg.employees} funcionários (mín. simultâneo: ${cfg.minSimultaneous})\n` +
-    `Horários:\n${shiftLines}\n` +
-    `Intervalo: ${cfg.breakMin} min | Jornada líquida: ${formatDurationHm(plan.netMinutes)}/dia\n\n` +
-    rowLines;
+  lastScaleSummary = buildScaleSummaryText(cfg, plan);
 
   if (window.lucide) window.lucide.createIcons();
 }
@@ -1946,17 +1971,18 @@ function exportScaleCsv() {
   if (!lastScaleState || !lastScalePlan) return;
   const sep = ";";
   const lines = [
-    ["Setor", lastScaleState.sector, "Modelo", SCALE_LABELS[lastScaleState.scaleType]].join(sep),
-    ["Funcionarios", lastScaleState.employees, "Minimo Simultaneo", lastScaleState.minSimultaneous].join(sep),
-    ["Intervalo (min)", lastScaleState.breakMin, "Jornada Liquida", formatDurationHm(lastScalePlan.netMinutes)].join(sep),
+    ["Setor", lastScaleState.sector, "Modelo", SCALE_LABELS[lastScaleState.scaleType]].map(csvCell).join(sep),
+    ["Funcionarios", lastScaleState.employees, "Minimo Simultaneo", lastScaleState.minSimultaneous].map(csvCell).join(sep),
+    ["Intervalo (min)", lastScalePlan.breakMin, "Jornada Liquida", formatDurationHm(lastScalePlan.netMinutes)].map(csvCell).join(sep),
     "",
-    ["Colaborador / Turma", "Grupo", ...WEEK_DAYS].join(sep)
+    ["Colaborador / Turma", "Grupo", ...WEEK_DAYS].map(csvCell).join(sep)
   ];
 
   lastScalePlan.rows.forEach(r => {
-    lines.push([r.name, r.role, ...r.daysCells.map(c => c.text)].join(sep));
+    const displayName = scaleManualNames[r.rowKey] ? scaleManualNames[r.rowKey] : r.name;
+    lines.push([displayName, r.role, ...r.daysCells.map(c => c.text)].map(csvCell).join(sep));
   });
-  lines.push(["Escalados no dia", "", ...lastScalePlan.dayCounts].join(sep));
+  lines.push(["Escalados no dia", "", ...lastScalePlan.dayCounts].map(csvCell).join(sep));
 
   const csvContent = "\uFEFF" + lines.join("\r\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -2034,7 +2060,26 @@ function initScalePlanner() {
     el.addEventListener("change", renderScalePlanner);
   });
 
-  // Delegação de clique e edição de nome diretamente na grade
+  // Atalhos de intervalo + normalização ao sair do campo aberto
+  const breakEl = document.getElementById("scaleBreak");
+  if (breakEl) {
+    breakEl.addEventListener("blur", () => {
+      const val = parseInt(breakEl.value, 10);
+      if (isNaN(val) || val < 0) breakEl.value = "0";
+      else if (val > 480) breakEl.value = "480";
+      renderScalePlanner();
+    });
+  }
+  document.querySelectorAll("#scaleBreakQuickPills .q-pill").forEach(pill => {
+    pill.addEventListener("click", () => {
+      if (breakEl) {
+        breakEl.value = pill.getAttribute("data-break") || "60";
+        renderScalePlanner();
+      }
+    });
+  });
+
+  // Delegação de clique e edição de nome diretamente na grade (sem destruir o DOM no blur)
   if (tableEl) {
     tableEl.addEventListener("click", (e) => {
       const btn = e.target.closest(".shift-cell-btn");
@@ -2054,14 +2099,12 @@ function initScalePlanner() {
         const val = input.value;
         if (val.trim()) scaleManualNames[rowKey] = val;
         else delete scaleManualNames[rowKey];
+        if (lastScaleState && lastScalePlan) {
+          lastScaleState.manualNames = scaleManualNames;
+          lastScaleSummary = buildScaleSummaryText(lastScaleState, lastScalePlan);
+        }
       }
     });
-
-    tableEl.addEventListener("blur", (e) => {
-      if (e.target.closest(".scale-name-input")) {
-        renderScalePlanner();
-      }
-    }, true);
   }
 
   // Steppers

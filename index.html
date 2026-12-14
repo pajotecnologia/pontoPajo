@@ -731,15 +731,16 @@
                   <input type="time" id="scaleEnd" value="16:20">
                 </div>
                 <div class="form-group">
-                  <label for="scaleBreak">Intervalo (Descanso):</label>
-                  <select id="scaleBreak">
-                    <option value="0">Sem intervalo</option>
-                    <option value="15">15 minutos</option>
-                    <option value="30">30 minutos</option>
-                    <option value="60" selected>1 hora (60 min)</option>
-                    <option value="90">1h30 (90 min)</option>
-                    <option value="120">2 horas (120 min)</option>
-                  </select>
+                  <label for="scaleBreak">Intervalo (minutos):</label>
+                  <input type="number" id="scaleBreak" min="0" max="480" step="1" value="60" placeholder="Ex: 60">
+                  <div class="scale-break-pills" id="scaleBreakQuickPills" aria-label="Atalhos de intervalo">
+                    <button type="button" class="q-pill" data-break="0">0m</button>
+                    <button type="button" class="q-pill" data-break="15">15m</button>
+                    <button type="button" class="q-pill" data-break="30">30m</button>
+                    <button type="button" class="q-pill active" data-break="60">1h</button>
+                    <button type="button" class="q-pill" data-break="90">1h30</button>
+                    <button type="button" class="q-pill" data-break="120">2h</button>
+                  </div>
                 </div>
               </div>
 
