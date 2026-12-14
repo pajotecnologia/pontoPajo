@@ -1450,6 +1450,8 @@ function buildSchedulePlan(cfg) {
 
   function addRow(rowKey, defaultName, role, count, daysCells, shiftIndex) {
     const displayName = manualNames[rowKey] ? manualNames[rowKey] : defaultName;
+    const workedDays = daysCells.filter(c => !c.isOff).length;
+    const rowWeeklyMinutes = workedDays * netMinutes;
     rows.push({
       rowKey,
       name: displayName,
@@ -1457,6 +1459,9 @@ function buildSchedulePlan(cfg) {
       role,
       count,
       shiftIndex,
+      workedDays,
+      rowWeeklyMinutes,
+      rowWeeklyLabel: formatDurationHm(rowWeeklyMinutes),
       daysCells
     });
     daysCells.forEach((cell, idx) => {
@@ -1632,28 +1637,21 @@ function buildSchedulePlan(cfg) {
   const allOpenDaysCovered = understaffedDays.length === 0;
   const hasCoverage = cfg.employees >= neededEmployees && allOpenDaysCovered;
 
-  // Alertas operacionais e trabalhistas
+  // Alertas apenas quando há ajuste necessário ou observação importante
   const alerts = [];
   if (cfg.employees < neededEmployees) {
     const missing = neededEmployees - cfg.employees;
     alerts.push({
       type: "warn",
       icon: "alert-circle",
-      text: `<strong>Equipe abaixo do ideal:</strong> para manter ${cfg.minSimultaneous} pessoa(s) simultânea(s) nesse formato, são necessários pelo menos <strong>${neededEmployees} funcionários</strong> (faltam ${missing}).`
+      text: `<strong>Faltam ${missing} funcionário(s):</strong> para manter ${cfg.minSimultaneous} pessoa(s) por ${numShifts > 1 ? "turno" : "dia"}, o ideal são <strong>${neededEmployees} funcionários</strong>.`
     });
   } else if (!allOpenDaysCovered) {
     const dayLabels = understaffedDays.map(d => `${WEEK_DAYS[d]} (${dayCounts[d]}/${requiredPerOpenDay})`).join(", ");
     alerts.push({
       type: "warn",
       icon: "alert-circle",
-      text: `<strong>Conflito de folgas na cobertura:</strong> nos dias <strong>${dayLabels}</strong>, a quantidade escalada ficou abaixo do mínimo de ${requiredPerOpenDay} pessoa(s) no dia. Ajuste uma folga clicando na grade ou clique em <em>Reorganizar Automático</em>.`
-    });
-  } else {
-    const reserve = cfg.employees - neededEmployees;
-    alerts.push({
-      type: "ok",
-      icon: "check-circle-2",
-      text: `<strong>Cobertura atendida em todos os dias de funcionamento:</strong> ${cfg.employees} funcionário(s) garantem o mínimo de ${cfg.minSimultaneous} simultâneo(s) por ${numShifts > 1 ? "turno" : "dia"}${reserve > 0 ? ` (com margem de ${reserve} pessoa(s) para férias/ausências)` : ""}.`
+      text: `<strong>Dias abaixo do mínimo:</strong> ${dayLabels}. Ajuste clicando na grade ou em <em>Reorganizar Automático</em>.`
     });
   }
 
@@ -1760,23 +1758,19 @@ function readScaleState() {
   };
 }
 
-function syncWeekdayUI() {
-  const buttons = document.querySelectorAll("#scaleWeekdayToggles .day-toggle");
-  buttons.forEach(btn => {
+function syncScaleUIState(scaleType) {
+  document.querySelectorAll("#scaleTypeCards .scale-type-card").forEach(card => {
+    const active = card.getAttribute("data-scale") === scaleType;
+    card.classList.toggle("active", active);
+    card.setAttribute("aria-checked", active ? "true" : "false");
+  });
+
+  document.querySelectorAll("#scaleWeekdayToggles .day-toggle").forEach(btn => {
     const d = parseInt(btn.getAttribute("data-day"), 10);
     const active = Boolean(scaleOpenDaysMask[d]);
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
-
-  const presetEl = document.getElementById("scaleOpenPreset");
-  if (presetEl) {
-    const key = scaleOpenDaysMask.map(v => (v ? "1" : "0")).join("");
-    if (key === "1111100") presetEl.value = "5";
-    else if (key === "1111110") presetEl.value = "6";
-    else if (key === "1111111") presetEl.value = "7";
-    else presetEl.value = "custom";
-  }
 }
 
 function toggleCellDayOff(rowKey, dayIdx) {
@@ -1838,18 +1832,13 @@ function renderScalePlanner() {
   const scaleTypeEl = document.getElementById("scaleType");
   if (!scaleTypeEl) return;
 
-  syncWeekdayUI();
   const cfg = readScaleState();
-
-  document.querySelectorAll("#scaleBreakQuickPills .q-pill").forEach(pill => {
-    const val = parseInt(pill.getAttribute("data-break"), 10);
-    pill.classList.toggle("active", val === cfg.breakMin);
-  });
+  syncScaleUIState(cfg.scaleType);
 
   const shiftsGroup = document.getElementById("scaleShiftsGroup");
   const group24h = document.getElementById("scale24hGroup");
-  if (shiftsGroup) shiftsGroup.style.display = cfg.scaleType === "turnos" ? "flex" : "none";
-  if (group24h) group24h.style.display = cfg.scaleType === "12x36" ? "flex" : "none";
+  if (shiftsGroup) shiftsGroup.style.display = cfg.scaleType === "turnos" ? "block" : "none";
+  if (group24h) group24h.style.display = cfg.scaleType === "12x36" ? "block" : "none";
 
   const plan = buildSchedulePlan(cfg);
   lastScaleState = cfg;
@@ -1863,32 +1852,38 @@ function renderScalePlanner() {
   const summaryArea = document.getElementById("scaleSummaryArea");
   if (summaryArea) {
     const weeklyLabel = cfg.scaleType === "12x36" ? "~38h30 a 42h/sem" : `${formatDurationHm(plan.weeklyNetMinutes)}/sem`;
+    const weeklyNote = cfg.scaleType === "12x36"
+      ? "Plantão alternado"
+      : (plan.weeklyNetMinutes <= 2640 ? "Dentro das 44h CLT" : "Acima de 44h CLT");
     const breakSub = plan.breakMin >= 60
       ? `Intervalo de ${plan.breakMin} min (${formatDurationHm(plan.breakMin)})`
       : `Intervalo de ${plan.breakMin} min`;
+    const coverageTitle = plan.hasCoverage
+      ? "Cobertura OK"
+      : (cfg.employees < plan.neededEmployees ? `Faltam ${plan.neededEmployees - cfg.employees}` : "Ajustar folgas");
+    const coverageSub = plan.hasCoverage
+      ? `${cfg.employees} colab. • mín. ${cfg.minSimultaneous}/dia`
+      : `Ideal: ${plan.neededEmployees} colab.`;
+
     summaryArea.innerHTML = `
       <div class="scale-kpis-row">
         <div class="scale-kpi-card">
-          <span class="calc-kpi-label">Jornada Diária Líquida</span>
+          <span class="calc-kpi-label">Jornada por Dia</span>
           <div class="calc-kpi-val">${formatDurationHm(plan.netMinutes)}</div>
           <span class="calc-kpi-sub">${breakSub}</span>
         </div>
-        <div class="scale-kpi-card">
-          <span class="calc-kpi-label">Carga Semanal Média</span>
+        <div class="scale-kpi-card ${cfg.scaleType !== "12x36" && plan.weeklyNetMinutes > 2640 ? "warn" : ""}">
+          <span class="calc-kpi-label">Carga Semanal</span>
           <div class="calc-kpi-val">${weeklyLabel}</div>
-          <span class="calc-kpi-sub">${SCALE_LABELS[cfg.scaleType] || cfg.scaleType}</span>
-        </div>
-        <div class="scale-kpi-card">
-          <span class="calc-kpi-label">Equipe Mínima Ideal</span>
-          <div class="calc-kpi-val">${plan.neededEmployees} colab.</div>
-          <span class="calc-kpi-sub">Para ${cfg.minSimultaneous} simultâneo(s)</span>
+          <span class="calc-kpi-sub">${weeklyNote}</span>
         </div>
         <div class="scale-kpi-card ${plan.hasCoverage ? "ok" : "warn"}">
-          <span class="calc-kpi-label">Status da Cobertura</span>
-          <div class="calc-kpi-val">${plan.hasCoverage ? "Equilibrada" : (cfg.employees < plan.neededEmployees ? `Faltam ${plan.neededEmployees - cfg.employees}` : "Ajustar folgas")}</div>
-          <span class="calc-kpi-sub">${cfg.employees} disponíveis • ${plan.openCount} dias/sem</span>
+          <span class="calc-kpi-label">Cobertura da Equipe</span>
+          <div class="calc-kpi-val">${coverageTitle}</div>
+          <span class="calc-kpi-sub">${coverageSub}</span>
         </div>
       </div>
+      ${plan.alerts.length > 0 ? `
       <div class="scale-alerts-stack">
         ${plan.alerts.map(a => `
           <div class="scale-alert ${a.type}">
@@ -1896,16 +1891,16 @@ function renderScalePlanner() {
             <div>${a.text}</div>
           </div>
         `).join("")}
-      </div>
+      </div>` : ""}
     `;
   }
 
   const gridSub = document.getElementById("scaleGridSubtitle");
   if (gridSub) {
     const shiftText = plan.shifts.map((s, idx) =>
-      plan.shifts.length > 1 ? `T${idx + 1}: ${s.label}` : `Horário: ${s.label}`
+      plan.shifts.length > 1 ? `T${idx + 1}: ${s.label}` : `${s.label}`
     ).join(" • ");
-    gridSub.textContent = `${cfg.sector} • ${shiftText} • Clique em qualquer dia da semana para fixar/remover folga específica`;
+    gridSub.textContent = `${cfg.sector} • ${shiftText} • Clique no nome para editar ou em um dia para fixar folga`;
   }
 
   const tableEl = document.getElementById("scaleGridTable");
@@ -1913,21 +1908,22 @@ function renderScalePlanner() {
     const headHtml = `
       <thead>
         <tr>
-          <th>Colaborador / Turma</th>
-          <th>Grupo</th>
+          <th>Funcionário</th>
           ${WEEK_DAYS.map((d, idx) => `<th>${d}${plan.openMask[idx] ? "" : "<br><small>(Fechado)</small>"}</th>`).join("")}
+          <th>Horas/sem</th>
         </tr>
       </thead>
     `;
     const bodyHtml = `
       <tbody>
-        ${plan.rows.map(r => `
+        ${plan.rows.map(r => {
+          const roleNote = (r.count > 1 || plan.shifts.length > 1) ? `<small style="display:block;color:var(--text-muted);font-weight:500;">${escapeHtml(r.role)}</small>` : "";
+          return `
           <tr>
             <td>${r.editableName
-              ? `<input type="text" class="scale-name-input" data-row-key="${escapeHtml(r.rowKey)}" value="${escapeHtml(r.name)}" aria-label="Nome do colaborador">`
-              : escapeHtml(r.name)
+              ? `<input type="text" class="scale-name-input" data-row-key="${escapeHtml(r.rowKey)}" value="${escapeHtml(r.name)}" aria-label="Nome do funcionário">${roleNote}`
+              : `${escapeHtml(r.name)}${roleNote}`
             }</td>
-            <td>${escapeHtml(r.role)}</td>
             ${r.daysCells.map((c, dIdx) => {
               const cls = [
                 c.isOff ? "off" : "",
@@ -1944,18 +1940,21 @@ function renderScalePlanner() {
                 </button>
               </td>`;
             }).join("")}
+            <td><strong>${r.rowWeeklyLabel}</strong></td>
           </tr>
-        `).join("")}
+        `;
+        }).join("")}
       </tbody>
     `;
     const footHtml = `
       <tfoot>
         <tr>
-          <td colspan="2">Escalados no dia</td>
+          <td>Trabalhando no dia</td>
           ${plan.dayCounts.map((cnt, dIdx) => {
             const isWarn = plan.openMask[dIdx] && cnt < plan.requiredPerOpenDay;
-            return `<td class="${isWarn ? "scale-foot-warn" : ""}">${plan.openMask[dIdx] ? `${cnt} colab.` : "Fechado"}</td>`;
+            return `<td class="${isWarn ? "scale-foot-warn" : ""}">${plan.openMask[dIdx] ? `${cnt}` : "—"}</td>`;
           }).join("")}
+          <td>${cfg.employees} total</td>
         </tr>
       </tfoot>
     `;
@@ -1972,17 +1971,17 @@ function exportScaleCsv() {
   const sep = ";";
   const lines = [
     ["Setor", lastScaleState.sector, "Modelo", SCALE_LABELS[lastScaleState.scaleType]].map(csvCell).join(sep),
-    ["Funcionarios", lastScaleState.employees, "Minimo Simultaneo", lastScaleState.minSimultaneous].map(csvCell).join(sep),
+    ["Funcionarios", lastScaleState.employees, "Minimo por dia/turno", lastScaleState.minSimultaneous].map(csvCell).join(sep),
     ["Intervalo (min)", lastScalePlan.breakMin, "Jornada Liquida", formatDurationHm(lastScalePlan.netMinutes)].map(csvCell).join(sep),
     "",
-    ["Colaborador / Turma", "Grupo", ...WEEK_DAYS].map(csvCell).join(sep)
+    ["Funcionario", ...WEEK_DAYS, "Horas/sem"].map(csvCell).join(sep)
   ];
 
   lastScalePlan.rows.forEach(r => {
     const displayName = scaleManualNames[r.rowKey] ? scaleManualNames[r.rowKey] : r.name;
-    lines.push([displayName, r.role, ...r.daysCells.map(c => c.text)].map(csvCell).join(sep));
+    lines.push([displayName, ...r.daysCells.map(c => c.text), r.rowWeeklyLabel].map(csvCell).join(sep));
   });
-  lines.push(["Escalados no dia", "", ...lastScalePlan.dayCounts].map(csvCell).join(sep));
+  lines.push(["Trabalhando no dia", ...lastScalePlan.dayCounts, `${lastScaleState.employees} total`].map(csvCell).join(sep));
 
   const csvContent = "\uFEFF" + lines.join("\r\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -2004,13 +2003,15 @@ function initScalePlanner() {
 
   const empEl = document.getElementById("scaleEmployees");
   const minEl = document.getElementById("scaleMinSimultaneous");
-  const presetEl = document.getElementById("scaleOpenPreset");
   const tableEl = document.getElementById("scaleGridTable");
 
-  // Ao trocar modelo de escala, aplica padrões e limpa folgas manuais incompatíveis
-  scaleTypeEl.addEventListener("change", () => {
-    const def = SCALE_DEFAULTS[scaleTypeEl.value];
-    if (def) {
+  // Seleção pelos 4 cartões de modelo de escala
+  document.querySelectorAll("#scaleTypeCards .scale-type-card").forEach(card => {
+    card.addEventListener("click", () => {
+      const nextType = card.getAttribute("data-scale");
+      if (!nextType || !SCALE_DEFAULTS[nextType]) return;
+      scaleTypeEl.value = nextType;
+      const def = SCALE_DEFAULTS[nextType];
       scaleOpenDaysMask = def.openDaysMask.slice();
       const startEl = document.getElementById("scaleStart");
       const endEl = document.getElementById("scaleEnd");
@@ -2018,21 +2019,11 @@ function initScalePlanner() {
       if (startEl) startEl.value = def.start;
       if (endEl) endEl.value = def.end;
       if (breakEl) breakEl.value = def.breakMin;
-    }
-    scaleManualOffDays = {};
-    scaleManual12x36Overrides = {};
-    renderScalePlanner();
-  });
-
-  // Preset de dias de funcionamento
-  if (presetEl) {
-    presetEl.addEventListener("change", () => {
-      if (presetEl.value === "5") scaleOpenDaysMask = [true, true, true, true, true, false, false];
-      else if (presetEl.value === "6") scaleOpenDaysMask = [true, true, true, true, true, true, false];
-      else if (presetEl.value === "7") scaleOpenDaysMask = [true, true, true, true, true, true, true];
+      scaleManualOffDays = {};
+      scaleManual12x36Overrides = {};
       renderScalePlanner();
     });
-  }
+  });
 
   // Botões de dias específicos de funcionamento/folga fixa do setor
   document.querySelectorAll("#scaleWeekdayToggles .day-toggle").forEach(btn => {
@@ -2060,7 +2051,7 @@ function initScalePlanner() {
     el.addEventListener("change", renderScalePlanner);
   });
 
-  // Atalhos de intervalo + normalização ao sair do campo aberto
+  // Normalização ao sair do campo aberto de intervalo
   const breakEl = document.getElementById("scaleBreak");
   if (breakEl) {
     breakEl.addEventListener("blur", () => {
@@ -2070,14 +2061,6 @@ function initScalePlanner() {
       renderScalePlanner();
     });
   }
-  document.querySelectorAll("#scaleBreakQuickPills .q-pill").forEach(pill => {
-    pill.addEventListener("click", () => {
-      if (breakEl) {
-        breakEl.value = pill.getAttribute("data-break") || "60";
-        renderScalePlanner();
-      }
-    });
-  });
 
   // Delegação de clique e edição de nome diretamente na grade (sem destruir o DOM no blur)
   if (tableEl) {
