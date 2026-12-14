@@ -1172,10 +1172,14 @@ window.calcPricing = function() {
 };
 
 function initCalculator() {
+  if (window.__pajoCalculatorInitialized) return;
+
   const empInput = document.getElementById("calcEmployees");
   const modeSelect = document.getElementById("calcMode");
   const devInput = document.getElementById("calcDevices");
   if (!empInput || !modeSelect || !devInput) return;
+
+  window.__pajoCalculatorInitialized = true;
 
   // Seleção pelos cartões de modalidade
   document.querySelectorAll(".plan-select-card").forEach(card => {
@@ -1188,9 +1192,14 @@ function initCalculator() {
     });
   });
 
-  modeSelect.addEventListener("change", window.calcPricing);
-  empInput.addEventListener("input", window.calcPricing);
-  devInput.addEventListener("input", window.calcPricing);
+  // Atualiza o resumo ao lado em qualquer mudança feita nos controles da esquerda.
+  // Não há seleção de meses nem total do período: só mensalidade, valor por
+  // funcionário, adesão única e, quando houver, aparelhos.
+  ["input", "change"].forEach(eventName => {
+    modeSelect.addEventListener(eventName, window.calcPricing);
+    empInput.addEventListener(eventName, window.calcPricing);
+    devInput.addEventListener(eventName, window.calcPricing);
+  });
 
   // Normalizar valores ao sair do campo
   empInput.addEventListener("blur", () => {
@@ -1288,4 +1297,8 @@ function initCalculator() {
   window.calcPricing();
 }
 
-document.addEventListener("DOMContentLoaded", initCalculator);
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initCalculator);
+} else {
+  initCalculator();
+}
