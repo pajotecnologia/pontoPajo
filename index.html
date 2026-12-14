@@ -679,7 +679,7 @@
             <input type="hidden" id="scaleType" value="6x1">
           </div>
 
-          <!-- PASSO 2: EQUIPE, HORÁRIOS E INTERVALO ABERTO -->
+          <!-- PASSO 2: EQUIPE, HORÁRIOS E INTERVALO (4 MARCAÇÕES) -->
           <div class="scale-step-block">
             <div class="scale-step-label"><span class="step-num">2</span> Informe equipe, horários e intervalo</div>
             <div class="scale-inputs-grid">
@@ -703,15 +703,23 @@
               </div>
 
               <div class="form-group">
-                <label for="scaleEnd">Saída</label>
-                <input type="time" id="scaleEnd" value="16:20">
+                <label for="scaleBreakStart">Saída Intervalo</label>
+                <input type="time" id="scaleBreakStart" value="12:00">
               </div>
 
               <div class="form-group">
-                <label for="scaleBreak">Intervalo (min)</label>
-                <input type="number" id="scaleBreak" min="0" max="480" step="1" value="60" placeholder="Ex: 60">
+                <label for="scaleBreakEnd">Volta Intervalo</label>
+                <input type="time" id="scaleBreakEnd" value="13:00">
+              </div>
+
+              <div class="form-group">
+                <label for="scaleEnd">Saída</label>
+                <input type="time" id="scaleEnd" value="16:20">
               </div>
             </div>
+            <p class="calc-field-note" style="margin-top: 0.55rem;">
+              Para turno corrido sem intervalo, deixe <strong>Saída Intervalo</strong> e <strong>Volta Intervalo</strong> vazios ou com o mesmo horário.
+            </p>
           </div>
 
           <!-- PASSO 3: DIAS QUE ABRE + COBERTURA MÍNIMA -->

@@ -1309,10 +1309,10 @@ if (document.readyState === "loading") {
 const WEEK_DAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 const SCALE_DEFAULTS = {
-  "5x2": { preset: "5", openDaysMask: [true, true, true, true, true, false, false], start: "08:00", end: "17:48", breakMin: "60" },
-  "6x1": { preset: "6", openDaysMask: [true, true, true, true, true, true, false], start: "08:00", end: "16:20", breakMin: "60" },
-  "12x36": { preset: "7", openDaysMask: [true, true, true, true, true, true, true], start: "07:00", end: "19:00", breakMin: "60" },
-  "turnos": { preset: "6", openDaysMask: [true, true, true, true, true, true, false], start: "07:00", end: "15:20", breakMin: "60" }
+  "5x2": { preset: "5", openDaysMask: [true, true, true, true, true, false, false], start: "08:00", breakStart: "12:00", breakEnd: "13:00", end: "17:48" },
+  "6x1": { preset: "6", openDaysMask: [true, true, true, true, true, true, false], start: "08:00", breakStart: "12:00", breakEnd: "13:00", end: "16:20" },
+  "12x36": { preset: "7", openDaysMask: [true, true, true, true, true, true, true], start: "07:00", breakStart: "12:00", breakEnd: "13:00", end: "19:00" },
+  "turnos": { preset: "6", openDaysMask: [true, true, true, true, true, true, false], start: "07:00", breakStart: "11:00", breakEnd: "12:00", end: "15:20" }
 };
 
 const SCALE_LABELS = {
@@ -1364,12 +1364,31 @@ function calculateNightMinutes(startMin, grossMinutes) {
   }, 0);
 }
 
-function buildShiftWindow(startMin, grossMinutes) {
+function buildShiftWindow(startMin, grossMinutes, breakOffset, breakDuration) {
   const endMin = startMin + grossMinutes;
+  const startStr = formatMinutesToClock(startMin);
+  const endStr = formatMinutesToClock(endMin);
+  if (breakDuration > 0 && breakOffset > 0 && breakOffset + breakDuration < grossMinutes) {
+    const bStartStr = formatMinutesToClock(startMin + breakOffset);
+    const bEndStr = formatMinutesToClock(startMin + breakOffset + breakDuration);
+    const line1 = `${startStr}–${bStartStr}`;
+    const line2 = `${bEndStr}–${endStr}`;
+    return {
+      startStr,
+      endStr,
+      breakRange: `${bStartStr}–${bEndStr}`,
+      lines: [line1, line2],
+      label: `${line1} / ${line2}`,
+      isNight: calculateNightMinutes(startMin, grossMinutes) > 0
+    };
+  }
+  const single = `${startStr}–${endStr}`;
   return {
-    startStr: formatMinutesToClock(startMin),
-    endStr: formatMinutesToClock(endMin),
-    label: `${formatMinutesToClock(startMin)}–${formatMinutesToClock(endMin)}`,
+    startStr,
+    endStr,
+    breakRange: "Sem intervalo",
+    lines: [single],
+    label: single,
     isNight: calculateNightMinutes(startMin, grossMinutes) > 0
   };
 }
@@ -1383,7 +1402,28 @@ function buildSchedulePlan(cfg) {
   let endMin = parseTimeToMinutes(cfg.end);
   if (endMin <= startMin) endMin += 1440;
   const grossMinutes = endMin - startMin;
-  const breakMin = Math.min(cfg.breakMin, Math.max(0, grossMinutes - 30));
+
+  let breakMin = 0;
+  let breakOffset = 0;
+  let breakOutOfRange = false;
+
+  if (cfg.breakStart && cfg.breakEnd && cfg.breakStart !== cfg.breakEnd) {
+    const bStartAbs = parseTimeToMinutes(cfg.breakStart);
+    let bEndAbs = parseTimeToMinutes(cfg.breakEnd);
+    if (bEndAbs <= bStartAbs) bEndAbs += 1440;
+    const rawBreakMin = bEndAbs - bStartAbs;
+    const offset = (bStartAbs - startMin + 1440) % 1440;
+    if (offset > 0 && offset + rawBreakMin < grossMinutes) {
+      breakOffset = offset;
+      breakMin = rawBreakMin;
+    } else {
+      breakOutOfRange = true;
+    }
+  } else if (typeof cfg.breakMin === "number" && cfg.breakMin > 0 && !cfg.breakStart && !cfg.breakEnd) {
+    breakMin = Math.min(cfg.breakMin, Math.max(0, grossMinutes - 30));
+    breakOffset = Math.floor((grossMinutes - breakMin) / 2);
+  }
+
   const netMinutes = Math.max(0, grossMinutes - breakMin);
 
   const openMask = Array.isArray(cfg.openDaysMask) && cfg.openDaysMask.length === 7
@@ -1400,14 +1440,14 @@ function buildSchedulePlan(cfg) {
   const numShifts = cfg.scaleType === "turnos"
     ? cfg.shiftCount
     : (cfg.scaleType === "12x36" && cfg.is24h ? 2 : 1);
-  const baseShift = buildShiftWindow(startMin, grossMinutes);
+  const baseShift = buildShiftWindow(startMin, grossMinutes, breakOffset, breakMin);
 
   const shifts = [baseShift];
   if (cfg.scaleType === "12x36" && cfg.is24h) {
-    shifts.push(buildShiftWindow(startMin + grossMinutes, grossMinutes));
+    shifts.push(buildShiftWindow(startMin + grossMinutes, grossMinutes, breakOffset, breakMin));
   } else if (cfg.scaleType === "turnos") {
     for (let s = 1; s < numShifts; s++) {
-      shifts.push(buildShiftWindow(startMin + s * grossMinutes, grossMinutes));
+      shifts.push(buildShiftWindow(startMin + s * grossMinutes, grossMinutes, breakOffset, breakMin));
     }
   }
 
@@ -1499,8 +1539,8 @@ function buildSchedulePlan(cfg) {
         const works = hasOverride ? Boolean(overrides[dIdx]) : defaultWorks;
         if (hasOverride) manualPinCount++;
         return works
-          ? { text: team.shift.label, isOff: false, isClosed: false, isPinned: hasOverride, isNight: team.shift.isNight }
-          : { text: hasOverride ? "FOLGA (fixa)" : "FOLGA", isOff: true, isClosed: false, isPinned: hasOverride, isNight: false };
+          ? { text: team.shift.label, lines: team.shift.lines, isOff: false, isClosed: false, isPinned: hasOverride, isNight: team.shift.isNight }
+          : { text: hasOverride ? "FOLGA (fixa)" : "FOLGA", lines: [hasOverride ? "FOLGA (fixa)" : "FOLGA"], isOff: true, isClosed: false, isPinned: hasOverride, isNight: false };
       });
 
       for (let d = 0; d < 6; d++) {
@@ -1618,6 +1658,7 @@ function buildSchedulePlan(cfg) {
         }
         return {
           text: unit.shift.label,
+          lines: unit.shift.lines,
           isOff: false,
           isClosed: false,
           isPinned: false,
@@ -1663,11 +1704,11 @@ function buildSchedulePlan(cfg) {
     });
   }
 
-  if (cfg.breakMin > breakMin) {
+  if (breakOutOfRange) {
     alerts.push({
       type: "warn",
       icon: "alert-circle",
-      text: `<strong>Intervalo ajustado:</strong> o intervalo informado (${cfg.breakMin} min) excede a duração disponível do turno; considerando <strong>${breakMin} min</strong> no cálculo.`
+      text: `<strong>Intervalo fora do turno:</strong> o horário de intervalo (<strong>${escapeHtml(cfg.breakStart)}–${escapeHtml(cfg.breakEnd)}</strong>) deve ficar dentro da jornada (${escapeHtml(cfg.start)} às ${escapeHtml(cfg.end)}).`
     });
   }
 
@@ -1750,8 +1791,9 @@ function readScaleState() {
     shiftCount: parseInt(document.getElementById("scaleShiftCount")?.value, 10) || 2,
     is24h: (document.getElementById("scaleIs24h")?.value || "day") === "24h",
     start: document.getElementById("scaleStart")?.value || "08:00",
+    breakStart: document.getElementById("scaleBreakStart")?.value ?? "12:00",
+    breakEnd: document.getElementById("scaleBreakEnd")?.value ?? "13:00",
     end: document.getElementById("scaleEnd")?.value || "16:20",
-    breakMin: Math.max(0, parseInt(document.getElementById("scaleBreak")?.value, 10) || 0),
     manualOffDays: scaleManualOffDays,
     manual12x36Overrides: scaleManual12x36Overrides,
     manualNames: scaleManualNames
@@ -1819,7 +1861,7 @@ function buildScaleSummaryText(cfg, plan) {
   return `ESCALA DE TRABALHO — ${cfg.sector}\n` +
     `Modelo: ${SCALE_LABELS[cfg.scaleType]} | Equipe: ${cfg.employees} funcionários (mín. simultâneo: ${cfg.minSimultaneous})\n` +
     `Horários:\n${shiftLines}\n` +
-    `Intervalo: ${plan.breakMin} min | Jornada líquida: ${formatDurationHm(plan.netMinutes)}/dia\n\n` +
+    `Intervalo: ${plan.shifts[0].breakRange} (${formatDurationHm(plan.breakMin)}) | Jornada líquida: ${formatDurationHm(plan.netMinutes)}/dia\n\n` +
     rowLines;
 }
 
@@ -1855,9 +1897,9 @@ function renderScalePlanner() {
     const weeklyNote = cfg.scaleType === "12x36"
       ? "Plantão alternado"
       : (plan.weeklyNetMinutes <= 2640 ? "Dentro das 44h CLT" : "Acima de 44h CLT");
-    const breakSub = plan.breakMin >= 60
-      ? `Intervalo de ${plan.breakMin} min (${formatDurationHm(plan.breakMin)})`
-      : `Intervalo de ${plan.breakMin} min`;
+    const breakSub = plan.breakMin > 0
+      ? `Intervalo: ${plan.shifts[0].breakRange} (${formatDurationHm(plan.breakMin)})`
+      : "Sem intervalo";
     const coverageTitle = plan.hasCoverage
       ? "Cobertura OK"
       : (cfg.employees < plan.neededEmployees ? `Faltam ${plan.neededEmployees - cfg.employees}` : "Ajustar folgas");
@@ -1934,9 +1976,12 @@ function renderScalePlanner() {
               const actionTitle = c.isClosed
                 ? "Setor fechado neste dia"
                 : (c.isOff ? "Clique para remover folga fixa / alternar" : "Clique para fixar folga neste dia");
+              const pillContent = (c.lines && c.lines.length > 1)
+                ? c.lines.map(l => `<span class="shift-line">${l}</span>`).join("")
+                : c.text;
               return `<td>
                 <button type="button" class="shift-cell-btn" data-row-key="${escapeHtml(r.rowKey)}" data-day-idx="${dIdx}" ${c.isClosed ? "disabled" : ""} title="${actionTitle}">
-                  <span class="shift-pill ${cls}">${c.text}</span>
+                  <span class="shift-pill ${cls}">${pillContent}</span>
                 </button>
               </td>`;
             }).join("")}
@@ -1972,7 +2017,7 @@ function exportScaleCsv() {
   const lines = [
     ["Setor", lastScaleState.sector, "Modelo", SCALE_LABELS[lastScaleState.scaleType]].map(csvCell).join(sep),
     ["Funcionarios", lastScaleState.employees, "Minimo por dia/turno", lastScaleState.minSimultaneous].map(csvCell).join(sep),
-    ["Intervalo (min)", lastScalePlan.breakMin, "Jornada Liquida", formatDurationHm(lastScalePlan.netMinutes)].map(csvCell).join(sep),
+    ["Intervalo", lastScalePlan.shifts[0].breakRange, "Duracao", formatDurationHm(lastScalePlan.breakMin), "Jornada Liquida", formatDurationHm(lastScalePlan.netMinutes)].map(csvCell).join(sep),
     "",
     ["Funcionario", ...WEEK_DAYS, "Horas/sem"].map(csvCell).join(sep)
   ];
@@ -2014,11 +2059,13 @@ function initScalePlanner() {
       const def = SCALE_DEFAULTS[nextType];
       scaleOpenDaysMask = def.openDaysMask.slice();
       const startEl = document.getElementById("scaleStart");
+      const breakStartEl = document.getElementById("scaleBreakStart");
+      const breakEndEl = document.getElementById("scaleBreakEnd");
       const endEl = document.getElementById("scaleEnd");
-      const breakEl = document.getElementById("scaleBreak");
       if (startEl) startEl.value = def.start;
+      if (breakStartEl) breakStartEl.value = def.breakStart;
+      if (breakEndEl) breakEndEl.value = def.breakEnd;
       if (endEl) endEl.value = def.end;
-      if (breakEl) breakEl.value = def.breakMin;
       scaleManualOffDays = {};
       scaleManual12x36Overrides = {};
       renderScalePlanner();
@@ -2042,7 +2089,7 @@ function initScalePlanner() {
 
   const watchedIds = [
     "scaleSector", "scaleEmployees", "scaleMinSimultaneous",
-    "scaleShiftCount", "scaleIs24h", "scaleStart", "scaleEnd", "scaleBreak"
+    "scaleShiftCount", "scaleIs24h", "scaleStart", "scaleBreakStart", "scaleBreakEnd", "scaleEnd"
   ];
   watchedIds.forEach(id => {
     const el = document.getElementById(id);
@@ -2050,17 +2097,6 @@ function initScalePlanner() {
     el.addEventListener("input", renderScalePlanner);
     el.addEventListener("change", renderScalePlanner);
   });
-
-  // Normalização ao sair do campo aberto de intervalo
-  const breakEl = document.getElementById("scaleBreak");
-  if (breakEl) {
-    breakEl.addEventListener("blur", () => {
-      const val = parseInt(breakEl.value, 10);
-      if (isNaN(val) || val < 0) breakEl.value = "0";
-      else if (val > 480) breakEl.value = "480";
-      renderScalePlanner();
-    });
-  }
 
   // Delegação de clique e edição de nome diretamente na grade (sem destruir o DOM no blur)
   if (tableEl) {
